@@ -153,6 +153,55 @@
   gap: 1.5rem;
 }
 
+.control-item {
+  min-width: 0;
+}
+
+.queue-open-toggle-card {
+  background: linear-gradient(135deg, rgba(17, 24, 39, 0.8), rgba(31, 41, 55, 0.6));
+  border: 2px solid rgba(99, 102, 241, 0.25);
+  border-radius: 1.25rem;
+  padding: 1rem 1.25rem;
+  margin-bottom: 1.25rem;
+}
+
+.queue-open-toggle-content {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.queue-open-toggle-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.queue-controls-grid {
+  margin-top: 1.5rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid rgba(99, 102, 241, 0.2);
+}
+
+@media (max-width: 900px) {
+  .queue-open-toggle-content {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .queue-open-toggle-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .queue-controls-grid {
+    margin-top: 1.125rem;
+    padding-top: 1.125rem;
+  }
+}
+
+
 .control-btn {
   width: 100% !important;
   font-weight: 600 !important;
@@ -163,6 +212,17 @@
 
   &:hover:not(:disabled) {
     box-shadow: 0 0 20px rgba(99, 102, 241, 0.3) !important;
+  }
+
+  ::ng-deep .p-button {
+    width: 100% !important;
+    justify-content: center !important;
+    white-space: nowrap;
+  }
+
+  ::ng-deep .p-button-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 }
 

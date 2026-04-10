@@ -126,6 +126,73 @@ begin
 end$$;
 
 
+-- Reordenar manualmente la cola (solo entradas en waiting)
+-- p_direction: 'up' para adelantar, 'down' para retrasar
+create or replace function public.karaqr_move_queue_entry(
+  p_tenant text,
+  p_entry uuid,
+  p_direction text
+)
+returns boolean
+language plpgsql
+as $$
+declare
+  v_current_created timestamptz;
+  v_target_id uuid;
+  v_target_created timestamptz;
+begin
+  if p_direction not in ('up', 'down') then
+    return false;
+  end if;
+
+  select created_at
+    into v_current_created
+    from public.queue
+   where tenant_id = p_tenant
+     and id = p_entry
+     and status = 'waiting';
+
+  if not found then
+    return false;
+  end if;
+
+  if p_direction = 'up' then
+    select id, created_at
+      into v_target_id, v_target_created
+      from public.queue
+     where tenant_id = p_tenant
+       and status = 'waiting'
+       and created_at < v_current_created
+     order by created_at desc
+     limit 1;
+  else
+    select id, created_at
+      into v_target_id, v_target_created
+      from public.queue
+     where tenant_id = p_tenant
+       and status = 'waiting'
+       and created_at > v_current_created
+     order by created_at asc
+     limit 1;
+  end if;
+
+  if v_target_id is null then
+    return false;
+  end if;
+
+  update public.queue
+     set created_at = v_target_created
+   where id = p_entry;
+
+  update public.queue
+     set created_at = v_current_created
+   where id = v_target_id;
+
+  return true;
+end;
+$$;
+
+
 -- RLS
 
 - por ahora...
@@ -156,3 +223,20 @@ using (true);
 
 
 
+create table public.favorite_songs (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     uuid not null references auth.users (id) on delete cascade,
+  song_title  text not null,
+  artist_name text not null,
+  youtube_url text,
+  created_at  timestamptz not null default now()
+);
+
+
+alter table public.favorite_songs enable row level security;
+
+create policy "Users can manage their favorite songs"
+  on public.favorite_songs
+  for all
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);

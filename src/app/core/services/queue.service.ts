@@ -249,6 +249,33 @@ export class QueueService implements OnDestroy {
   }
 
   /**
+   * Reordenar una entrada en espera dentro de la cola (adelantar/retrasar)
+   */
+  moveEntry(tenantId: string, entryId: string, direction: 'up' | 'down'): Observable<boolean> {
+    return from(
+      (this.supabaseService.client as any).rpc('karaqr_move_queue_entry', {
+        p_tenant: tenantId,
+        p_entry: entryId,
+        p_direction: direction
+      })
+    ).pipe(
+      map(({ data, error }: any) => {
+        if (error) {
+          console.error('Error en moveEntry RPC:', error);
+          throw error;
+        }
+
+        this.loadQueue();
+        return Boolean(data);
+      }),
+      catchError((error) => {
+        console.error('Error en moveEntry:', error);
+        throw error;
+      })
+    );
+  }
+
+  /**
    * Obtener estadísticas de la cola
    */
   getStats(): Observable<QueueStats> {

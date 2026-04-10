@@ -48,7 +48,7 @@ export class AppMenu {
                 {
                     label: 'Gestión de Tenants',
                     icon: 'pi pi-fw pi-users',
-                    routerLink: ['/tenant-management']
+                    routerLink: ['/admin/tenant-management']
                 },
                 { separator: true },
                 {

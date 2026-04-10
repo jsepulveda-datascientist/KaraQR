@@ -303,6 +303,10 @@ export class TenantService {
       updateData.logo_url = request.logo_url;
     }
 
+    if (request.queue_open !== undefined && request.queue_open !== null) {
+      updateData.queue_open = request.queue_open;
+    }
+
     console.log('TenantService.updateTenant() - Datos de actualización:', updateData);
     console.log('TenantService.updateTenant() - Buscando tenant con ID:', tenantId);
 

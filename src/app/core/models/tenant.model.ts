@@ -4,6 +4,7 @@ export interface Tenant {
   primary_hex?: string;
   accent_hex?: string;
   logo_url?: string;
+  queue_open?: boolean;
   created_at: string;
 }
 
@@ -20,6 +21,7 @@ export interface UpdateTenantRequest {
   primary_hex?: string;
   accent_hex?: string;
   logo_url?: string;
+  queue_open?: boolean;
 }
 
 export interface TenantStats {

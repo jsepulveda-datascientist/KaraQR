@@ -225,65 +225,88 @@
     <!-- Columna derecha: Controles Principales -->
     <div class="controls-column">
       <h2 class="text-xl font-bold mb-3">Controles Principales</h2>
-      
-      <div class="controls-grid" [ngStyle]="getControlsGridStyle()">
-        <!-- Llamar siguiente -->
-        <div class="control-item">
-          <p-button 
-            label="Siguiente"
-            icon="pi pi-forward"
-            severity="info"
-            size="large"
-            class="w-full control-btn"
-            [ngStyle]="getControlButtonStyle()"
-            (onClick)="callNext()"
-            [disabled]="!canCallNext()"
-            [loading]="isLoadingAction">
-          </p-button>
+
+      <div class="queue-open-toggle-card">
+        <div class="queue-open-toggle-content">
+          <div>
+            <div class="font-semibold">Envío de temas</div>
+            <div class="text-sm text-color-secondary">Abre o cierra la fila para que los cantantes envíen nuevos temas</div>
+          </div>
+
+          <div class="queue-open-toggle-actions">
+            <p-tag
+              [value]="isQueueOpen ? 'Abierta' : 'Cerrada'"
+              [severity]="isQueueOpen ? 'success' : 'danger'">
+            </p-tag>
+
+            <p-toggleSwitch
+              [(ngModel)]="isQueueOpen"
+              size="large"
+              [disabled]="isSavingQueueOpen"
+              (onChange)="onQueueOpenToggle($event)">
+            </p-toggleSwitch>
+          </div>
         </div>
 
-        <!-- Marcar como hecho -->
-        <div class="control-item">
-          <p-button 
-            label="Finalizado"
-            icon="pi pi-check"
-            severity="success"
-            size="large"
-            class="w-full control-btn"
-            [ngStyle]="getControlButtonStyle()"
-            (onClick)="markCurrentDone()"
-            [disabled]="!getCurrentPerformer()"
-            [loading]="isLoadingAction">
-          </p-button>
-        </div>
+        <div class="controls-grid queue-controls-grid" [ngStyle]="getControlsGridStyle()">
+          <!-- Llamar siguiente -->
+          <div class="control-item">
+            <p-button 
+              label="Siguiente"
+              icon="pi pi-forward"
+              severity="info"
+              size="large"
+              class="w-full control-btn"
+              [ngStyle]="getControlButtonStyle()"
+              (onClick)="callNext()"
+              [disabled]="!canCallNext()"
+              [loading]="isLoadingAction">
+            </p-button>
+          </div>
 
-        <!-- Recargar vista -->
-        <div class="control-item">
-          <p-button 
-            label="Recargar"
-            icon="pi pi-refresh"
-            severity="secondary"
-            size="large"
-            class="w-full control-btn"
-            [ngStyle]="getControlButtonStyle()"
-            (onClick)="reloadQueue()"
-            [loading]="isLoadingAction">
-          </p-button>
-        </div>
+          <!-- Marcar como hecho -->
+          <div class="control-item">
+            <p-button 
+              label="Finalizado"
+              icon="pi pi-check"
+              severity="success"
+              size="large"
+              class="w-full control-btn"
+              [ngStyle]="getControlButtonStyle()"
+              (onClick)="markCurrentDone()"
+              [disabled]="!getCurrentPerformer()"
+              [loading]="isLoadingAction">
+            </p-button>
+          </div>
 
-        <!-- Limpiar terminados -->
-        <div class="control-item">
-          <p-button 
-            label="Limpiar Terminados"
-            icon="pi pi-trash"
-            severity="danger"
-            size="large"
-            class="w-full control-btn"
-            [ngStyle]="getControlButtonStyle()"
-            (onClick)="clearCompletedEntries()"
-            [disabled]="!hasCompletedEntries()"
-            [loading]="isLoadingAction">
-          </p-button>
+          <!-- Recargar vista -->
+          <div class="control-item">
+            <p-button 
+              label="Recargar"
+              icon="pi pi-refresh"
+              severity="secondary"
+              size="large"
+              class="w-full control-btn"
+              [ngStyle]="getControlButtonStyle()"
+              (onClick)="reloadQueue()"
+              [loading]="isLoadingAction">
+            </p-button>
+          </div>
+
+          <!-- Limpiar terminados -->
+          <div class="control-item">
+            <p-button 
+              label="Limpiar Terminados"
+              icon="pi pi-trash"
+              severity="danger"
+              size="large"
+              class="w-full control-btn"
+              [ngStyle]="getControlButtonStyle()"
+              (onClick)="clearCompletedEntries()"
+              [disabled]="!hasCompletedEntries()"
+              [loading]="isLoadingAction">
+            </p-button>
+          </div>
         </div>
       </div>
     </div>
@@ -310,7 +333,7 @@
           <th>Canción</th>
           <th style="width: 8rem">Estado</th>
           <th style="width: 3rem">YouTube</th>
-          <th style="width: 12rem">Acciones</th>
+          <th style="width: 16rem">Acciones</th>
         </tr>
       </ng-template>
       
@@ -357,6 +380,28 @@
                 (onClick)="markDone(entry)"
                 [disabled]="entry.status === 'done'"
                 pTooltip="Marcar como hecho">
+              </p-button>
+
+              <p-button
+                icon="pi pi-arrow-up"
+                size="small"
+                severity="secondary"
+                [outlined]="true"
+                *ngIf="entry.status === 'waiting'"
+                (onClick)="moveEntry(entry, 'up')"
+                [disabled]="isLoadingAction || !canMoveUp(entry)"
+                pTooltip="Adelantar en la cola">
+              </p-button>
+
+              <p-button
+                icon="pi pi-arrow-down"
+                size="small"
+                severity="secondary"
+                [outlined]="true"
+                *ngIf="entry.status === 'waiting'"
+                (onClick)="moveEntry(entry, 'down')"
+                [disabled]="isLoadingAction || !canMoveDown(entry)"
+                pTooltip="Retrasar en la cola">
               </p-button>
 
               <p-button 

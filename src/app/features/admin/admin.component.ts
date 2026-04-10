@@ -15,6 +15,7 @@ import { InputOtpModule } from 'primeng/inputotp';
 import { ToastModule } from 'primeng/toast';
 import { DividerModule } from 'primeng/divider';
 import { TooltipModule } from 'primeng/tooltip';
+import { ToggleSwitchModule } from 'primeng/toggleswitch';
 import { MessageService } from 'primeng/api';
 
 // Services y modelos
@@ -37,7 +38,8 @@ import { environment } from '../../../environments/environment';
     InputOtpModule,
     ToastModule,
     DividerModule,
-    TooltipModule
+    TooltipModule,
+    ToggleSwitchModule
   ],
   providers: [MessageService],
   templateUrl: './admin.component.html',
@@ -63,6 +65,11 @@ export class AdminComponent implements OnInit, OnDestroy {
   // Estados de carga
   isLoadingQueue = false;
   isLoadingAction = false;
+
+  // Estado: recepción de temas (fila abierta/cerrada)
+  isQueueOpen = true;
+  private lastQueueOpenValue = true;
+  isSavingQueueOpen = false;
 
   // Dialog para editar YouTube URL
   editYoutubeDialog = false;
@@ -179,6 +186,49 @@ export class AdminComponent implements OnInit, OnDestroy {
     });
   }
 
+  onQueueOpenToggle(event?: any): void {
+    const nextValue = typeof event?.checked === 'boolean' ? event.checked : this.isQueueOpen;
+
+    if (nextValue === this.lastQueueOpenValue) {
+      this.isQueueOpen = nextValue;
+      return;
+    }
+
+    this.isQueueOpen = nextValue;
+    this.isSavingQueueOpen = true;
+
+    this.tenantService.updateTenant(this.tenantId, { queue_open: this.isQueueOpen }).subscribe({
+      next: (tenant) => {
+        this.tenantData = tenant;
+        this.lastQueueOpenValue = this.isQueueOpen;
+        this.isSavingQueueOpen = false;
+
+        this.messageService.add({
+          severity: this.isQueueOpen ? 'success' : 'warn',
+          summary: this.isQueueOpen ? 'Fila abierta' : 'Fila cerrada',
+          detail: this.isQueueOpen
+            ? 'Se habilitó el envío de temas a la fila'
+            : 'Se deshabilitó el envío de temas a la fila',
+          life: 2500
+        });
+      },
+      error: (error) => {
+        console.error('Error al actualizar queue_open:', error);
+        this.isSavingQueueOpen = false;
+
+        // Revertir estado local si falla la persistencia
+        this.isQueueOpen = this.lastQueueOpenValue;
+
+        this.messageService.add({
+          severity: 'error',
+          summary: 'Error',
+          detail: 'No se pudo actualizar el estado de la fila',
+          life: 3000
+        });
+      }
+    });
+  }
+
   /**
    * Iniciar polling automático
    */
@@ -245,6 +295,83 @@ export class AdminComponent implements OnInit, OnDestroy {
    */
   canCallNext(): boolean {
     return this.entries.some(entry => entry.status === 'waiting');
+  }
+
+  /**
+   * Obtiene solo la subcola en espera, ordenada por created_at
+   */
+  private getWaitingEntriesOrdered(): QueueEntry[] {
+    return this.entries
+      .filter(entry => entry.status === 'waiting')
+      .slice()
+      .sort((a, b) => {
+        const aTime = a.created_at ? new Date(a.created_at).getTime() : 0;
+        const bTime = b.created_at ? new Date(b.created_at).getTime() : 0;
+        return aTime - bTime;
+      });
+  }
+
+  canMoveUp(entry: QueueEntry): boolean {
+    if (!entry.id || entry.status !== 'waiting') return false;
+
+    const waitingEntries = this.getWaitingEntriesOrdered();
+    const index = waitingEntries.findIndex(item => item.id === entry.id);
+    return index > 0;
+  }
+
+  canMoveDown(entry: QueueEntry): boolean {
+    if (!entry.id || entry.status !== 'waiting') return false;
+
+    const waitingEntries = this.getWaitingEntriesOrdered();
+    const index = waitingEntries.findIndex(item => item.id === entry.id);
+    return index >= 0 && index < waitingEntries.length - 1;
+  }
+
+  moveEntry(entry: QueueEntry, direction: 'up' | 'down'): void {
+    if (!entry.id || entry.status !== 'waiting') {
+      return;
+    }
+
+    const canMove = direction === 'up' ? this.canMoveUp(entry) : this.canMoveDown(entry);
+    if (!canMove) {
+      return;
+    }
+
+    this.isLoadingAction = true;
+    this.queueService.moveEntry(this.tenantId, entry.id, direction).subscribe({
+      next: (moved) => {
+        this.isLoadingAction = false;
+
+        if (!moved) {
+          this.messageService.add({
+            severity: 'warn',
+            summary: 'Sin cambios',
+            detail: 'No fue posible mover al cantante en la cola',
+            life: 2000
+          });
+          return;
+        }
+
+        this.messageService.add({
+          severity: 'success',
+          summary: direction === 'up' ? 'Cantante adelantado' : 'Cantante retrasado',
+          detail: `${entry.name} fue ${direction === 'up' ? 'adelantado' : 'retrasado'} en la cola`,
+          life: 2000
+        });
+
+        this.loadQueueData();
+      },
+      error: (error) => {
+        console.error('Error al reordenar cantante:', error);
+        this.isLoadingAction = false;
+        this.messageService.add({
+          severity: 'error',
+          summary: 'Error',
+          detail: 'No se pudo reordenar el cantante. Verifique la función SQL en Supabase.',
+          life: 3500
+        });
+      }
+    });
   }
 
   /**
@@ -529,10 +656,19 @@ export class AdminComponent implements OnInit, OnDestroy {
         'margin': '0',
         'padding': '0'
       };
-    } else if (window.innerWidth < 1024) {
+    } else if (window.innerWidth < 992) {
       return {
         'display': 'grid',
-        'grid-template-columns': 'repeat(4, 1fr)',
+        'grid-template-columns': 'repeat(2, 1fr)',
+        'gap': '1rem',
+        'width': '100%',
+        'margin': '0',
+        'padding': '0'
+      };
+    } else if (window.innerWidth < 1440) {
+      return {
+        'display': 'grid',
+        'grid-template-columns': 'repeat(4, minmax(0, 1fr))',
         'gap': '1rem',
         'width': '100%',
         'margin': '0',
@@ -562,12 +698,20 @@ export class AdminComponent implements OnInit, OnDestroy {
         'font-size': '0.8rem',
         'font-weight': '600'
       };
-    } else if (window.innerWidth < 1024) {
+    } else if (window.innerWidth < 1200) {
+      return {
+        'min-height': '3.25rem',
+        'padding': '0.65rem',
+        'width': '100%',
+        'font-size': '0.92rem',
+        'font-weight': '600'
+      };
+    } else if (window.innerWidth < 1440) {
       return {
         'min-height': '3.5rem',
-        'padding': '0.75rem',
+        'padding': '0.8rem',
         'width': '100%',
-        'font-size': '1rem',
+        'font-size': '0.98rem',
         'font-weight': '600'
       };
     } else {
@@ -725,6 +869,10 @@ export class AdminComponent implements OnInit, OnDestroy {
       .subscribe({
         next: (tenant: any | null) => {
           this.tenantData = tenant || undefined;
+
+          const persisted = tenant?.queue_open;
+          this.isQueueOpen = typeof persisted === 'boolean' ? persisted : true;
+          this.lastQueueOpenValue = this.isQueueOpen;
         },
         error: (error: any) => {
           console.error('Error loading tenant data:', error);
