@@ -1,7 +1,10 @@
+> [!WARNING]
+> **OBSOLETO:** índice de una entrega puntual, reemplazado por `docs/README.md`.
+
 # 📚 ÍNDICE DE DOCUMENTACIÓN - Optimización UX Admin Component
 
 ## 🎯 Para Empezar Rápido
-**→ Lee primero:** [`QUICK_START.md`](./QUICK_START.md)
+**→ Lee primero:** [`inicio-rapido-ux-admin.md`](./inicio-rapido-ux-admin.md)
 - Resumen de 2 minutos
 - Checklist de validación
 - Próximos pasos de despliegue
@@ -9,7 +12,7 @@
 ---
 
 ## 📊 Resumen Ejecutivo
-**→ Para managers/stakeholders:** [`DEPLOYMENT_SUMMARY.txt`](./DEPLOYMENT_SUMMARY.txt)
+**→ Para managers/stakeholders:** [`admin-resumen-despliegue.txt`](../historico/2025/karaqr/admin-resumen-despliegue.txt)
 - Vista previa visual (ASCII art)
 - Métricas de mejora
 - Características técnicas
@@ -18,7 +21,7 @@
 ---
 
 ## 🔧 Detalles Técnicos Completos
-**→ Para desarrolladores:** [`ADMIN_UX_IMPROVEMENTS.md`](./ADMIN_UX_IMPROVEMENTS.md)
+**→ Para desarrolladores:** [`admin-mejoras-ux.md`](../historico/2025/karaqr/admin-mejoras-ux.md)
 - Explicación de cada cambio
 - Ejemplos de código antes/después
 - Características CSS nuevas
@@ -28,7 +31,7 @@
 ---
 
 ## 🎨 Comparativas Visuales
-**→ Para diseñadores:** [`VISUAL_CHANGES.md`](./VISUAL_CHANGES.md)
+**→ Para diseñadores:** [`admin-cambios-visuales.md`](../historico/2025/karaqr/admin-cambios-visuales.md)
 - Diagramas ASCII de UI
 - Comparativas móvil vs desktop
 - Cambios en cada sección
@@ -37,7 +40,7 @@
 ---
 
 ## 🧪 Guía de Testing
-**→ Para QA/Testing:** [`TESTING_GUIDE.md`](./TESTING_GUIDE.md)
+**→ Para QA/Testing:** [`admin-guia-pruebas-ux.md`](../historico/2025/karaqr/admin-guia-pruebas-ux.md)
 - Checklist de responsividad
 - Matriz de testing
 - Casos de edge cases
@@ -47,7 +50,7 @@
 ---
 
 ## 📋 Resumen Profesional
-**→ Para documentación oficial:** [`RESUMEN_MEJORAS_UX.md`](./RESUMEN_MEJORAS_UX.md)
+**→ Para documentación oficial:** [`admin-resumen-mejoras-ux.md`](../historico/2025/karaqr/admin-resumen-mejoras-ux.md)
 - Cambios por archivo
 - Comparativa de métricas
 - Status final

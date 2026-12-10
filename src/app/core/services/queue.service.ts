@@ -1,9 +1,10 @@
 ﻿import { Injectable, OnDestroy } from '@angular/core';
-import { Observable, BehaviorSubject, from, of, interval, Subscription } from 'rxjs';
+import { Observable, BehaviorSubject, from, of, interval, Subscription, throwError } from 'rxjs';
 import { map, catchError, switchMap, startWith } from 'rxjs/operators';
 import { SupabaseService } from './supa.service';
-import { QueueEntry, QueueResponse, QueueStats } from '../interfaces';
-import { QueueStatus } from '../models/queue-entry';
+import type { QueueEntry, QueueInsert, QueueResponse, QueueStats, QueueStatus } from '../interfaces';
+
+const QUEUE_COLUMNS = 'id, tenant_id, name, title_raw, youtube_url, status, created_at';
 
 @Injectable({
   providedIn: 'root'
@@ -14,7 +15,7 @@ export class QueueService implements OnDestroy {
   private isLoadingSubject = new BehaviorSubject<boolean>(false);
   
   private pollingSubscription?: Subscription;
-  private realtimeSubscription?: any;
+  private realtimeSequence = 0;
   
   public queue$ = this.queueSubject.asObservable();
   public currentEntry$ = this.currentEntrySubject.asObservable();
@@ -27,7 +28,7 @@ export class QueueService implements OnDestroy {
   list(tenantId?: string): Observable<QueueResponse> {
     let query = this.supabaseService.client
       .from('queue')
-      .select('*');
+      .select(QUEUE_COLUMNS);
     
     // Filtrar por tenant_id si se proporciona
     if (tenantId) {
@@ -37,7 +38,7 @@ export class QueueService implements OnDestroy {
     query = query.order('created_at', { ascending: true });
     
     return from(query).pipe(
-      map(({ data, error }: any) => {
+      map(({ data, error }) => {
         if (error) {
           console.error('Error al obtener cola:', error);
           throw error;
@@ -58,93 +59,18 @@ export class QueueService implements OnDestroy {
     );
   }
 
-  add(entry: Omit<QueueEntry, 'id' | 'created_at'>): Observable<QueueEntry> {
-    console.log('QueueService.add() - entrada recibida:', entry);
-    
-    // Crear objeto con campos mínimos
-    const newEntry: any = {
-      name: entry.name,
-      status: entry.status || 'waiting' as const
-    };
-
-    // Agregar campos opcionales solo si están presentes en la entrada
-    if ((entry as any).title_raw) {
-      newEntry.title_raw = (entry as any).title_raw;
-    }
-    if ((entry as any).youtube_url) {
-      newEntry.youtube_url = (entry as any).youtube_url;
-    }
-    if ((entry as any).tenant_id) {
-      newEntry.tenant_id = (entry as any).tenant_id;
-    }
-    
-    // Fallbacks para compatibilidad
-    if (entry.title) {
-      newEntry.title_raw = entry.title;
-    }
-    if ((entry as any).song) {
-      newEntry.title_raw = (entry as any).song;
-    }
-    if (entry.youtubeUrl) {
-      newEntry.youtube_url = entry.youtubeUrl;
-    }
-    if (entry.youtubeLink) {
-      newEntry.youtube_url = entry.youtubeLink;
-    }
-
-    // Eliminar campos undefined o null para evitar errores de esquema
-    Object.keys(newEntry).forEach(key => {
-      if (newEntry[key] === undefined || newEntry[key] === null) {
-        delete newEntry[key];
-      }
-    });
-
-    console.log('QueueService.add() - datos a enviar a Supabase:', newEntry);
-    console.log('QueueService.add() - claves:', Object.keys(newEntry));
-
+  add(entry: QueueInsert): Observable<QueueEntry> {
     return from(
-      (this.supabaseService.client as any)
+      this.supabaseService.client
         .from('queue')
-        .insert([newEntry])
-        .select()
+        .insert(entry)
+        .select(QUEUE_COLUMNS)
         .single()
     ).pipe(
-      map(({ data, error }: any) => {
+      map(({ data, error }) => {
         if (error) throw error;
         this.loadQueue();
-        return data!;
-      })
-    );
-  }
-
-  /**
-   * Método de compatibilidad para JoinComponent - acepta múltiples firmas
-   */
-  addEntry(entryOrName: string | Omit<QueueEntry, 'id' | 'created_at'>, song?: string): Observable<QueueEntry> {
-    if (typeof entryOrName === 'string' && song) {
-      // Llamada antigua: addEntry(name: string, song: string)
-      return this.add({ name: entryOrName, title: song, status: 'waiting' });
-    } else if (typeof entryOrName === 'object') {
-      // Llamada nueva: addEntry(entry: object)
-      return this.add(entryOrName);
-    } else {
-      throw new Error('Parámetros inválidos para addEntry');
-    }
-  }
-
-  updateStatus(id: number, status: QueueEntry['status']): Observable<QueueEntry> {
-    return from(
-      (this.supabaseService.client as any)
-        .from('queue')
-        .update({ status })
-        .eq('id', id)
-        .select()
-        .single()
-    ).pipe(
-      map(({ data, error }: any) => {
-        if (error) throw error;
-        this.loadQueue();
-        return data!;
+        return data;
       })
     );
   }
@@ -200,29 +126,16 @@ export class QueueService implements OnDestroy {
   }
 
   /**
-   * Configurar suscripción en tiempo real
-   */
-  /**
-   * Desuscribirse de actualizaciones en tiempo real
-   */
-  unsubscribeRealtime(): void {
-    if (this.realtimeSubscription) {
-      this.supabaseService.removeChannel(this.realtimeSubscription);
-      this.realtimeSubscription = null;
-    }
-  }
-
-  /**
    * Eliminar entrada de la cola
    */
-  remove(id: string | number): Observable<boolean> {
+  remove(id: QueueEntry['id']): Observable<boolean> {
     return from(
-      (this.supabaseService.client as any)
+      this.supabaseService.client
         .from('queue')
         .delete()
         .eq('id', id)
     ).pipe(
-      map(({ error }: any) => {
+      map(({ error }) => {
         if (error) throw error;
         this.loadQueue();
         return true;
@@ -231,19 +144,24 @@ export class QueueService implements OnDestroy {
   }
 
   /**
-   * Limpiar entradas completadas
+   * Limpia las entradas completadas del local y devuelve el total eliminado.
    */
-  clearCompleted(): Observable<boolean> {
+  clearCompleted(tenantId: string): Observable<number | null> {
+    const tenant = tenantId.trim();
+    if (!tenant) {
+      return throwError(() => new Error('Selecciona un local antes de limpiar su cola.'));
+    }
+
     return from(
-      (this.supabaseService.client as any)
+      this.supabaseService.client
         .from('queue')
-        .delete()
+        .delete({ count: 'exact' })
+        .eq('tenant_id', tenant)
         .eq('status', 'done')
     ).pipe(
-      map(({ error }: any) => {
+      map(({ count, error }) => {
         if (error) throw error;
-        this.loadQueue();
-        return true;
+        return count;
       })
     );
   }
@@ -253,20 +171,20 @@ export class QueueService implements OnDestroy {
    */
   moveEntry(tenantId: string, entryId: string, direction: 'up' | 'down'): Observable<boolean> {
     return from(
-      (this.supabaseService.client as any).rpc('karaqr_move_queue_entry', {
+      this.supabaseService.client.rpc('karaqr_move_queue_entry', {
         p_tenant: tenantId,
         p_entry: entryId,
         p_direction: direction
       })
     ).pipe(
-      map(({ data, error }: any) => {
+      map(({ data, error }) => {
         if (error) {
           console.error('Error en moveEntry RPC:', error);
           throw error;
         }
 
         this.loadQueue();
-        return Boolean(data);
+        return data ?? false;
       }),
       catchError((error) => {
         console.error('Error en moveEntry:', error);
@@ -298,14 +216,14 @@ export class QueueService implements OnDestroy {
    */
   setStatus(id: string, status: QueueStatus): Observable<QueueEntry> {
     return from(
-      (this.supabaseService.client as any)
+      this.supabaseService.client
         .from('queue')
         .update({ status })
         .eq('id', id)
-        .select()
+        .select(QUEUE_COLUMNS)
         .single()
     ).pipe(
-      map(({ data, error }: any) => {
+      map(({ data, error }) => {
         if (error) {
           console.error('Error al actualizar status:', error);
           throw error;
@@ -324,16 +242,16 @@ export class QueueService implements OnDestroy {
   /**
    * Actualizar la URL de YouTube de una entrada
    */
-  updateYoutubeUrl(id: string | number, youtubeUrl: string): Observable<QueueEntry> {
+  updateYoutubeUrl(id: QueueEntry['id'], youtubeUrl: string): Observable<QueueEntry> {
     return from(
-      (this.supabaseService.client as any)
+      this.supabaseService.client
         .from('queue')
         .update({ youtube_url: youtubeUrl })
         .eq('id', id)
-        .select()
+        .select(QUEUE_COLUMNS)
         .single()
     ).pipe(
-      map(({ data, error }: any) => {
+      map(({ data, error }) => {
         if (error) {
           console.error('Error al actualizar YouTube URL:', error);
           throw error;
@@ -351,16 +269,16 @@ export class QueueService implements OnDestroy {
 
   /**
    * Llamar al siguiente en la cola (RPC)
-   * Pasa performing→done y primer waiting→performing
+   * Finaliza el turno activo y llama al primero en espera.
    */
-  callNext(tenantId: string): Observable<any> {
+  callNext(tenantId: string): Observable<null> {
     console.log('Ejecutando callNext para tenant:', tenantId);
     return from(
-      (this.supabaseService.client as any).rpc('karaqr_call_next', { 
+      this.supabaseService.client.rpc('karaqr_call_next', {
         p_tenant: tenantId 
       })
     ).pipe(
-      map(({ data, error }: any) => {
+      map(({ data, error }) => {
         if (error) {
           console.error('Error en callNext RPC:', error);
           throw error;
@@ -380,14 +298,14 @@ export class QueueService implements OnDestroy {
    * Alternar pausa (RPC)
    * Alterna performing↔called
    */
-  togglePause(tenantId: string): Observable<any> {
+  togglePause(tenantId: string): Observable<null> {
     console.log('Ejecutando togglePause para tenant:', tenantId);
     return from(
-      (this.supabaseService.client as any).rpc('karaqr_toggle_pause', { 
+      this.supabaseService.client.rpc('karaqr_toggle_pause', {
         p_tenant: tenantId 
       })
     ).pipe(
-      map(({ data, error }: any) => {
+      map(({ data, error }) => {
         if (error) {
           console.error('Error en togglePause RPC:', error);
           throw error;
@@ -407,14 +325,14 @@ export class QueueService implements OnDestroy {
    * Iniciar performance (RPC)
    * Inicia la performance del artista en escena
    */
-  startPerformance(tenantId: string): Observable<any> {
+  startPerformance(tenantId: string): Observable<QueueEntry['id'] | null> {
     console.log('Ejecutando startPerformance para tenant:', tenantId);
     return from(
-      (this.supabaseService.client as any).rpc('karaqr_start_performance', { 
+      this.supabaseService.client.rpc('karaqr_start_performance', {
         p_tenant: tenantId 
       })
     ).pipe(
-      map(({ data, error }: any) => {
+      map(({ data, error }) => {
         if (error) {
           console.error('Error en startPerformance RPC:', error);
           throw error;
@@ -433,11 +351,9 @@ export class QueueService implements OnDestroy {
   /**
    * Suscripción a cambios en tiempo real para un tenant específico
    */
-  subscribeRealtime(tenantId: string, onAnyChange: () => void): void {
-    console.log('Suscribiendo a tiempo real para tenant:', tenantId);
-    this.unsubscribeRealtime(); // Limpiar suscripción anterior
-    
-    this.realtimeSubscription = this.supabaseService.channel(`queue_admin_${tenantId}`)
+  subscribeRealtime(tenantId: string, onAnyChange: () => void): () => void {
+    let active = true;
+    const channel = this.supabaseService.channel(`queue_admin_${tenantId}_${++this.realtimeSequence}`)
       .on('postgres_changes', 
         { 
           event: '*', 
@@ -445,12 +361,19 @@ export class QueueService implements OnDestroy {
           table: 'queue',
           filter: `tenant_id=eq.${tenantId}`
         }, 
-        (payload: any) => {
-          console.log('Cambio en tiempo real detectado:', payload);
-          onAnyChange();
+        () => {
+          if (active) onAnyChange();
         }
       )
       .subscribe();
+
+    return () => {
+      if (!active) return;
+      active = false;
+      void this.supabaseService.removeChannel(channel).catch(error => {
+        console.warn('No se pudo retirar el canal de la cola:', error);
+      });
+    };
   }
 
   /**
@@ -460,11 +383,11 @@ export class QueueService implements OnDestroy {
     return from(
       this.supabaseService.client
         .from('queue')
-        .select('*')
+        .select(QUEUE_COLUMNS)
         .eq('tenant_id', tenantId)
         .order('created_at', { ascending: true })
     ).pipe(
-      map(({ data, error }: any) => {
+      map(({ data, error }) => {
         if (error) {
           console.error('Error al obtener cola para tenant:', error);
           throw error;
@@ -485,7 +408,6 @@ export class QueueService implements OnDestroy {
    */
   ngOnDestroy(): void {
     this.stopPolling();
-    this.unsubscribeRealtime();
     this.queueSubject.complete();
     this.currentEntrySubject.complete();
     this.isLoadingSubject.complete();

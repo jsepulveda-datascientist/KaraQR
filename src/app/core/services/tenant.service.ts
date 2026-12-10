@@ -2,9 +2,13 @@ import { Injectable } from '@angular/core';
 import { Observable, from, of } from 'rxjs';
 import { map, catchError, switchMap } from 'rxjs/operators';
 import { SupabaseService } from './supa.service';
+import type { Database } from '../interfaces/database.interface';
 import { Tenant, CreateTenantRequest, UpdateTenantRequest, TenantStats } from '../models/tenant.model';
 
-// Mantener la interfaz legacy para compatibilidad
+const TENANT_COLUMNS = 'id, display_name, primary_hex, accent_hex, logo_url, created_at, queue_open';
+
+type TenantUpdate = Database['public']['Tables']['tenants']['Update'];
+
 export interface TenantValidationResult {
   isValid: boolean;
   tenant?: Tenant;
@@ -32,13 +36,13 @@ export class TenantService {
     console.log('TenantService.validateTenant() - Buscando tenant:', cleanTenantId);
 
     return from(
-      (this.supabaseService as any).client
+      this.supabaseService.client
         .from('tenants')
-        .select('*')
+        .select(TENANT_COLUMNS)
         .eq('id', cleanTenantId)
         .limit(1)
     ).pipe(
-      map(({ data, error }: any) => {
+      map(({ data, error }) => {
         console.log('TenantService.validateTenant() - Respuesta Supabase:', { data, error });
         
         if (error) {
@@ -49,11 +53,11 @@ export class TenantService {
           };
         }
 
-        const exists = data && data.length > 0;
+        const tenant = data?.[0];
         const result = {
-          isValid: exists,
-          tenant: exists ? data[0] as Tenant : undefined,
-          error: exists ? undefined : 'Tenant no encontrado'
+          isValid: !!tenant,
+          tenant,
+          error: tenant ? undefined : 'Tenant no encontrado'
         };
 
         console.log('TenantService.validateTenant() - Resultado:', result);
@@ -94,19 +98,20 @@ export class TenantService {
         console.log('TenantService.createTenant() - Insertando tenant:', tenantRecord);
 
         return from(
-          (this.supabaseService as any).client
+          this.supabaseService.client
             .from('tenants')
-            .insert(tenantRecord as any)
-            .select()
+            .insert(tenantRecord)
+            .select(TENANT_COLUMNS)
         ).pipe(
-          map((response: any) => {
+          map((response) => {
             if (response.error) {
               console.error('Error insertando tenant:', response.error);
               throw new Error(`Error creando tenant: ${response.error.message}`);
             }
 
             console.log('TenantService.createTenant() - Tenant creado exitosamente:', response.data);
-            const newTenant = response.data[0] as Tenant;
+            const newTenant = response.data?.[0];
+            if (!newTenant) throw new Error('Supabase no devolvió el local creado');
 
             console.log('TenantService.createTenant() - Tenant creado:', newTenant);
             return newTenant;
@@ -132,40 +137,14 @@ export class TenantService {
   }
 
   /**
-   * Crear un objeto Tenant básico con datos mínimos
+   * Comprueba si la sesión actual puede leer al menos un local.
+   * Una respuesta vacía puede indicar que no hay locales visibles.
    */
-  private createTenantFromQueueData(tenantId: string, queueData: any[] = []): Tenant {
-    const latestEntry = queueData.length > 0 ? queueData[0] : null;
-    
-    return {
-      id: tenantId,
-      display_name: `Tenant ${tenantId}`,
-      primary_hex: '#00B8FF',
-      accent_hex: '#FF3FA4',
-      logo_url: undefined,
-      created_at: latestEntry?.created_at || new Date().toISOString()
-    };
-  }
-
-  /**
-   * Método de prueba para verificar conectividad con tabla tenants
-   */
-  testTableAccess(): Observable<any> {
-    console.log('TenantService.testTableAccess() - Probando acceso a tabla tenants');
-    
-    return from(
-      (this.supabaseService as any).client
-        .from('tenants')
-        .select('id, display_name')
-        .limit(5)
-    ).pipe(
-      map((response: any) => {
-        console.log('TenantService.testTableAccess() - Respuesta:', response);
-        return response;
-      }),
-      catchError((error) => {
-        console.error('Error en testTableAccess:', error);
-        throw error;
+  testTableAccess(): Observable<boolean> {
+    return from(this.supabaseService.client.from('tenants').select('id').limit(1)).pipe(
+      map(({ data, error }) => {
+        if (error) throw new Error(error.message);
+        return (data?.length ?? 0) > 0;
       })
     );
   }
@@ -177,17 +156,17 @@ export class TenantService {
     console.log('TenantService.getAllTenants() - Obteniendo todos los tenants');
     
     return from(
-      (this.supabaseService as any).client
+      this.supabaseService.client
         .from('tenants')
-        .select('*')
+        .select(TENANT_COLUMNS)
     ).pipe(
-      map((response: any) => {
+      map((response) => {
         if (response.error) {
           console.error('Error obteniendo tenants:', response.error);
           throw new Error(`Error obteniendo tenants: ${response.error.message}`);
         }
 
-        const tenants = response.data as Tenant[];
+        const tenants = response.data ?? [];
         console.log('TenantService.getAllTenants() - Tenants obtenidos:', tenants);
         
         return tenants;
@@ -206,13 +185,13 @@ export class TenantService {
     console.log('TenantService.getTenantDetails() - ID:', tenantId);
 
       return from(
-      (this.supabaseService as any).client
+      this.supabaseService.client
         .from('tenants')
-        .select('*')
+        .select(TENANT_COLUMNS)
         .eq('id', tenantId.trim())
         .limit(1)
     ).pipe(
-      map(({ data, error }: any) => {
+      map(({ data, error }) => {
         if (error) {
           console.error('Error al obtener detalles del tenant:', error);
           return null;
@@ -223,7 +202,7 @@ export class TenantService {
           return null;
         }
 
-        const tenant = data[0] as Tenant;
+        const tenant = data[0];
         console.log('TenantService.getTenantDetails() - Tenant encontrado:', tenant);
         return tenant;
       }),
@@ -243,11 +222,11 @@ export class TenantService {
     return from(
       this.supabaseService.client
         .from('queue')
-        .select('*')
+        .select('status, created_at')
         .eq('tenant_id', tenantId.trim())
         .order('created_at', { ascending: false })
     ).pipe(
-      map(({ data, error }: any) => {
+      map(({ data, error }) => {
         if (error) {
           console.error('Error al obtener stats:', error);
           throw error;
@@ -255,14 +234,14 @@ export class TenantService {
 
         const entries = data || [];
         const today = new Date().toISOString().split('T')[0];
-        const todayEntries = entries.filter((entry: any) => 
+        const todayEntries = entries.filter(entry =>
           entry.created_at.startsWith(today)
         );
 
         const stats: TenantStats = {
           total_entries: entries.length,
-          active_entries: entries.filter((e: any) => e.status !== 'done').length,
-          completed_today: todayEntries.filter((e: any) => e.status === 'done').length,
+          active_entries: entries.filter((e) => e.status !== 'done').length,
+          completed_today: todayEntries.filter((e) => e.status === 'done').length,
           last_activity: entries.length > 0 ? entries[0].created_at : new Date().toISOString()
         };
 
@@ -287,7 +266,7 @@ export class TenantService {
     console.log('TenantService.updateTenant() - ID:', tenantId, 'Request:', request);
     
     // Preparar los datos de actualización
-    const updateData: any = {};
+    const updateData: TenantUpdate = {};
     
     if (request.display_name !== undefined && request.display_name !== null) {
       updateData.display_name = request.display_name;
@@ -312,13 +291,13 @@ export class TenantService {
 
     // Primero verificar que el registro existe
     return from(
-      (this.supabaseService as any).client
+      this.supabaseService.client
         .from('tenants')
         .select('id, display_name')
         .eq('id', tenantId)
         .limit(1)
     ).pipe(
-      switchMap((selectResponse: any) => {
+      switchMap((selectResponse) => {
         console.log('TenantService.updateTenant() - Verificación existencia:', selectResponse);
         
         if (!selectResponse.data || selectResponse.data.length === 0) {
@@ -327,14 +306,14 @@ export class TenantService {
         
         // Si existe, intentar la actualización
         return from(
-          (this.supabaseService as any).client
+          this.supabaseService.client
             .from('tenants')
             .update(updateData)
             .eq('id', tenantId)
-            .select()
+            .select(TENANT_COLUMNS)
         );
       }),
-      map((response: any) => {
+      map((response) => {
         console.log('TenantService.updateTenant() - Respuesta completa:', response);
         
         if (response.error) {
@@ -349,7 +328,7 @@ export class TenantService {
           throw new Error(`No se encontró el tenant ${tenantId} para actualizar. Verifique que el ID existe en la tabla tenants.`);
         }
 
-        const updatedTenant = response.data[0] as Tenant;
+        const updatedTenant = response.data[0];
         console.log('TenantService.updateTenant() - Tenant actualizado:', updatedTenant);
         
         return updatedTenant;
@@ -362,82 +341,18 @@ export class TenantService {
   }
 
   /**
-   * Método de debug para probar diferentes operaciones y permisos
-   */
-  testDatabasePermissions(): Observable<any> {
-    console.log('TenantService.testDatabasePermissions() - Iniciando tests...');
-    
-    // Primero obtener un ID real de la base de datos
-    return from(
-      (this.supabaseService as any).client
-        .from('tenants')
-        .select('id')
-        .limit(1)
-    ).pipe(
-      switchMap((listResult: any) => {
-        console.log('Lista de tenants para test:', listResult);
-        
-        if (!listResult.data || listResult.data.length === 0) {
-          return of({ error: 'No hay tenants en la base de datos para hacer el test' });
-        }
-        
-        const testId = listResult.data[0].id;
-        console.log('Usando ID para test:', testId);
-        
-        // Test 1: SELECT con el ID real
-        return from(
-          (this.supabaseService as any).client
-            .from('tenants')
-            .select('*')
-            .eq('id', testId)
-        ).pipe(
-          switchMap((selectResult: any) => {
-            console.log('Test SELECT:', selectResult);
-            
-            if (!selectResult.data || selectResult.data.length === 0) {
-              return of({ error: 'SELECT falló con ID real' });
-            }
-            
-            // Test 2: UPDATE con un campo simple (sin null values)
-            const updateData = { 
-              display_name: 'Test Update ' + new Date().getTime()
-            };
-            console.log('Datos para UPDATE:', updateData);
-            
-            return from(
-              (this.supabaseService as any).client
-                .from('tenants')
-                .update(updateData)
-                .eq('id', testId)
-                .select()
-            );
-          })
-        );
-      }),
-      map((updateResult: any) => {
-        console.log('Test UPDATE resultado:', updateResult);
-        return updateResult;
-      }),
-      catchError(error => {
-        console.error('Error en test de permisos:', error);
-        return of({ error: error.message });
-      })
-    );
-  }
-
-  /**
    * Eliminar un tenant de la tabla tenants
    */
   deleteTenant(tenantId: string): Observable<boolean> {
     console.log('TenantService.deleteTenant() - ID:', tenantId);
     
     return from(
-      (this.supabaseService as any).client
+      this.supabaseService.client
         .from('tenants')
         .delete()
         .eq('id', tenantId.trim())
     ).pipe(
-      map(({ error }: any) => {
+      map(({ error }) => {
         if (error) {
           console.error('Error al eliminar tenant de BD:', error);
           throw new Error(`Error eliminando tenant: ${error.message}`);

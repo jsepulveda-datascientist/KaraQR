@@ -11,7 +11,7 @@
                 }
             },
             "root": "",
-            "sourceRoot": "public",
+            "sourceRoot": "src",
             "prefix": "app",
             "architect": {
                 "build": {
@@ -89,6 +89,7 @@
                 "test": {
                     "builder": "@angular-devkit/build-angular:karma",
                     "options": {
+                        "builderMode": "application",
                         "polyfills": [
                             "zone.js",
                             "zone.js/testing"

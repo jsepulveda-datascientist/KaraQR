@@ -1,8 +1,8 @@
 import { Component, OnInit, OnDestroy, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
-import { Subject, interval } from 'rxjs';
-import { takeUntil } from 'rxjs/operators';
+import { Subject, of, timer } from 'rxjs';
+import { distinctUntilChanged, exhaustMap, map, switchMap, takeUntil } from 'rxjs/operators';
 
 // PrimeNG Imports
 import { TagModule } from 'primeng/tag';
@@ -23,7 +23,6 @@ import { UrlService } from '../../core/services/url.service';
 import { ReactionsService } from '../../core/services/reactions.service';
 import { QueueEntry } from '../../core/interfaces';
 import { Tenant } from '../../core/models/tenant.model';
-import { environment } from '../../../environments/environment';
 
 @Component({
   selector: 'app-queue',
@@ -43,9 +42,8 @@ import { environment } from '../../../environments/environment';
 })
 export class QueueComponent implements OnInit, OnDestroy {
   private destroy$ = new Subject<void>();
-  private timeInterval?: any;
-  private queueRefreshInterval?: any; // Add auto-refresh interval
-  private currentPerformingEntry: QueueEntry | null = null;
+  private readonly tenantChanged$ = new Subject<void>();
+  private playerTimeout?: ReturnType<typeof setTimeout>;
   private currentVideoId: string | null = null;
   private presentationPlayer: any = null; // Only keep presentation overlay player
 
@@ -75,184 +73,68 @@ export class QueueComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
-    this.validateTenantAndRedirect();
-    this.setupTimeUpdater();
-    this.loadYouTubeAPI(); // Load YouTube API for presentation overlay
-    
-    // Inicializar conexión de reacciones
-    this.initializeReactionsConnection();
+    this.loadYouTubeAPI();
+    timer(0, 30000).pipe(takeUntil(this.destroy$)).subscribe(() => {
+      this.now = new Date();
+    });
+
+    this.route.paramMap.pipe(
+      map(params => params.get('tenantId') ?? ''),
+      distinctUntilChanged(),
+      switchMap(tenantId => {
+        this.tenantChanged$.next();
+        this.tenantId = tenantId;
+        this.tenantData = undefined;
+        this.entries = [];
+        this.updateCurrentPerformer();
+        this.joinUrl = tenantId ? this.urlService.buildJoinUrl(tenantId) : '';
+
+        if (!tenantId) {
+          void this.router.navigate(['/']);
+          return of([]);
+        }
+
+        this.tenantService.getTenant(tenantId)
+          .pipe(takeUntil(this.tenantChanged$))
+          .subscribe({
+            next: tenant => { this.tenantData = tenant || undefined; },
+            error: error => console.error('Error al cargar el local:', error)
+          });
+
+        return timer(0, 5000).pipe(
+          exhaustMap(() => this.queueService.list(tenantId)),
+          map(response => response.data)
+        );
+      }),
+      takeUntil(this.destroy$)
+    ).subscribe(entries => {
+      this.entries = entries;
+      this.updateCurrentPerformer();
+    });
   }
 
   ngOnDestroy(): void {
     this.destroy$.next();
     this.destroy$.complete();
-    if (this.timeInterval) {
-      clearInterval(this.timeInterval);
-    }
-    if (this.queueRefreshInterval) {
-      clearInterval(this.queueRefreshInterval);
-    }
+    this.tenantChanged$.next();
+    this.tenantChanged$.complete();
     this.destroyPresentationPlayer();
   }
 
-  private validateTenantAndRedirect(): void {
-    this.route.params.pipe(takeUntil(this.destroy$)).subscribe(params => {
-      console.log('🔍 Route params received:', params);
-      this.tenantId = params['tenantId'];
-      console.log('🏢 Tenant ID:', this.tenantId);
-      
-      if (!this.tenantId) {
-        console.log('❌ No tenant ID found, redirecting to home');
-        this.router.navigate(['/']);
-        return;
-      }
-
-      console.log('✅ Valid tenant ID, loading data...');
-      this.loadTenantData();
-      this.generateJoinUrl();
-      this.loadQueue();
-      this.setupQueueAutoRefresh(); // Add auto-refresh for queue
-    });
-  }
-
-  private loadTenantData(): void {
-    this.tenantService.getTenant(this.tenantId)
-      .pipe(takeUntil(this.destroy$))
-      .subscribe({
-        next: (tenant: Tenant | null) => {
-          this.tenantData = tenant || undefined;
-        },
-        error: (error: any) => {
-          console.error('Error loading tenant data:', error);
-        }
-      });
-  }
-
-  private generateJoinUrl(): void {
-    this.joinUrl = this.urlService.buildJoinUrl(this.tenantId);
-  }
-
-  private setupTimeUpdater(): void {
-    this.now = new Date();
-    this.timeInterval = setInterval(() => {
-      this.now = new Date();
-    }, 30000);
-  }
-
-  private setupQueueAutoRefresh(): void {
-    // Auto-refresh queue every 5 seconds for real-time updates
-    console.log('🔄 Setting up auto-refresh for queue every 5 seconds');
-    this.queueRefreshInterval = setInterval(() => {
-      console.log('🔄 Auto-refreshing queue...');
-      this.loadQueue();
-    }, 5000);
-  }
-
-  /**
-   * Inicializar conexión al sistema de reacciones
-   */
-  private async initializeReactionsConnection(): Promise<void> {
-    if (this.tenantId) {
-      try {
-        console.log('🔗 Inicializando conexión de reacciones para la cola');
-        const response = await this.reactionsService.connect(this.tenantId);
-        if (response.success) {
-          console.log('✅ Sistema de reacciones conectado en la cola');
-        } else {
-          console.warn('⚠️ No se pudo conectar al sistema de reacciones:', response.message);
-        }
-      } catch (error) {
-        console.error('❗ Error al conectar sistema de reacciones:', error);
-      }
-    }
-  }
-
-  private loadQueue(): void {
-    this.queueService.list(this.tenantId)
-      .pipe(takeUntil(this.destroy$))
-      .subscribe({
-        next: (response: any) => {
-          const entries = (response.data || response || []).sort((a: QueueEntry, b: QueueEntry) => {
-            const aTime = new Date(a.created_at || 0).getTime();
-            const bTime = new Date(b.created_at || 0).getTime();
-            return aTime - bTime;
-          });
-          
-          console.log(`📋 Queue loaded: ${entries.length} entries`);
-          
-          // Always use real data - no test data override
-          this.entries = entries;
-          this.updateCurrentPerformer();
-        },
-        error: (error: any) => {
-          console.error('Error loading queue:', error);
-          // On error, show empty queue - no test data fallback
-          this.entries = [];
-          this.updateCurrentPerformer();
-        }
-      });
-  }
-
   private updateCurrentPerformer(): void {
-    const newPerforming = this.entries.find(entry => entry.status === 'performing') || null;
-    
-    if (newPerforming?.id !== this.currentPerformingEntry?.id) {
-      this.currentPerformingEntry = newPerforming;
-      this.performingEntry = newPerforming;
-      this.onPerformingStatusChange(newPerforming);
-    }
-  }
+    const entry = this.entries.find(item => item.status === 'performing') ?? null;
+    const videoId = entry
+      ? this.extractYouTubeId(entry.youtube_url) ?? this.extractYouTubeId(entry.title_raw)
+      : null;
+    const changed = entry?.id !== this.performingEntry?.id || videoId !== this.currentVideoId;
+    this.performingEntry = entry;
+    if (!changed) return;
 
-  private onPerformingStatusChange(newPerformingEntry: QueueEntry | null): void {
-    console.log('🎭 Performing status changed:', newPerformingEntry);
-    
-    if (newPerformingEntry) {
-      // Check all possible fields for YouTube URL
-      const title = newPerformingEntry.title_raw || newPerformingEntry.song || '';
-      const youtubeUrl = newPerformingEntry.youtube_url || newPerformingEntry.youtubeUrl || '';
-      
-      console.log('🎵 Checking title for YouTube:', title);
-      console.log('🎵 Checking youtube_url field:', youtubeUrl);
-      console.log('🎵 Full entry data:', newPerformingEntry);
-      
-      // Try to extract from title first, then from dedicated youtube field
-      let videoId = this.extractYouTubeId(title);
-      if (!videoId && youtubeUrl) {
-        console.log('🔍 Trying dedicated YouTube URL field...');
-        videoId = this.extractYouTubeId(youtubeUrl);
-      }
-      
-      console.log('🎬 Final extracted video ID:', videoId);
-      
-      if (videoId && videoId !== this.currentVideoId) {
-        this.currentVideoId = videoId;
-        // Auto-activate presentation mode when YouTube video is detected
-        console.log('🎥 Auto-activating video for TV projection');
-        console.log('🎭 REACCIONES: Cambiando a modo presentación - desactivando pantalla principal, activando video');
-        this.presentationMode = true;
-        this.cdr.detectChanges(); // Forzar detección de cambios
-        
-        // Wait for DOM and YouTube API
-        setTimeout(() => {
-          console.log('🎬 Creating presentation player...');
-          this.createPresentationPlayer();
-        }, 500);
-      } else if (!videoId) {
-        // No video available, deactivate presentation mode
-        console.log('❌ No video detected, deactivating presentation mode');
-        console.log('🎭 REACCIONES: Volviendo a modo normal - activando pantalla principal, desactivando video');
-        this.presentationMode = false;
-        this.cdr.detectChanges(); // Forzar detección de cambios
-        this.destroyPresentationPlayer();
-      }
-    } else {
-      console.log('❌ No performing entry, deactivating presentation mode');
-      console.log('🎭 REACCIONES: Sin cantante actual - volviendo a modo normal');
-      this.currentVideoId = null;
-      this.presentationMode = false;
-      this.cdr.detectChanges(); // Forzar detección de cambios
-      this.destroyPresentationPlayer();
-    }
+    this.destroyPresentationPlayer();
+    this.currentVideoId = videoId;
+    this.presentationMode = videoId !== null;
+    this.cdr.detectChanges();
+    if (videoId) this.schedulePlayer(500);
   }
 
   // Computed properties
@@ -301,8 +183,8 @@ export class QueueComponent implements OnInit, OnDestroy {
     console.log('🎬 Creating presentation player for video ID:', this.currentVideoId);
     this.destroyPresentationPlayer();
 
-    const element = document.getElementById('presentation-youtube-player');
-    if (!element) {
+    const host = document.getElementById('presentation-youtube-player');
+    if (!host) {
       console.error('❌ Player element not found in DOM');
       return;
     }
@@ -312,7 +194,9 @@ export class QueueComponent implements OnInit, OnDestroy {
     if (typeof window !== 'undefined' && (window as any).YT && (window as any).YT.Player) {
       console.log('✅ YouTube API ready, creating player...');
       try {
-        this.presentationPlayer = new (window as any).YT.Player('presentation-youtube-player', {
+        const mount = document.createElement('div');
+        host.replaceChildren(mount);
+        this.presentationPlayer = new (window as any).YT.Player(mount, {
           videoId: this.currentVideoId,
           width: '100%',
           height: '100%',
@@ -338,13 +222,21 @@ export class QueueComponent implements OnInit, OnDestroy {
       }
     } else {
       console.log('⏳ YouTube API not ready yet, retrying in 1 second...');
-      setTimeout(() => {
-        this.createPresentationPlayer();
-      }, 1000);
+      this.schedulePlayer(1000);
     }
   }
 
+  private schedulePlayer(delay: number): void {
+    clearTimeout(this.playerTimeout);
+    this.playerTimeout = setTimeout(() => {
+      this.playerTimeout = undefined;
+      this.createPresentationPlayer();
+    }, delay);
+  }
+
   private destroyPresentationPlayer(): void {
+    clearTimeout(this.playerTimeout);
+    this.playerTimeout = undefined;
     if (this.presentationPlayer) {
       try {
         this.presentationPlayer.destroy();
@@ -356,7 +248,7 @@ export class QueueComponent implements OnInit, OnDestroy {
   }
 
   // Public methods for YouTube functionality
-  extractYouTubeId(text: string | undefined): string | null {
+  extractYouTubeId(text: string | null | undefined): string | null {
     if (!text) return null;
     
     console.log('🔍 Checking for YouTube URL in:', text);
@@ -397,18 +289,6 @@ export class QueueComponent implements OnInit, OnDestroy {
     }
 
     return { title: title.trim() };
-  }
-
-  // Presentation Mode Management (Auto-activation)
-  private activatePresentationModeAuto(): void {
-    if (this.currentVideoId) {
-      console.log('🎬 Auto-activating presentation mode for TV');
-      this.presentationMode = true;
-      this.cdr.detectChanges(); // Forzar detección de cambios
-      setTimeout(() => {
-        this.createPresentationPlayer();
-      }, 100);
-    }
   }
 
   // Utility methods

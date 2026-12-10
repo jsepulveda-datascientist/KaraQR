@@ -1,3 +1,6 @@
+> [!WARNING]
+> **OBSOLETO:** contiene instrucciones de una sesión anterior. No usar para desplegar.
+
 # 🎉 OPTIMIZACIÓN UX COMPLETADA - GUÍA RÁPIDA
 
 ## 📊 Lo Que Se Hizo

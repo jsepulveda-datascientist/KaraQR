@@ -342,26 +342,24 @@ export class TenantManagementComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * Método de prueba para verificar permisos de base de datos
+   * Comprueba la lectura de locales con la sesión actual.
    */
-  testDatabasePermissions(): void {
-    console.log('TenantManagementComponent.testDatabasePermissions() - Ejecutando pruebas...');
-    
-    this.tenantService.testDatabasePermissions().subscribe({
-      next: (result) => {
-        console.log('Resultado de pruebas de permisos:', result);
+  checkTenantReadAccess(): void {
+    this.tenantService.testTableAccess().subscribe({
+      next: (hasVisibleTenant) => {
         this.messageService.add({
-          severity: 'info',
-          summary: 'Test Completado',
-          detail: 'Revisa la consola para ver los resultados detallados'
+          severity: hasVisibleTenant ? 'success' : 'info',
+          summary: hasVisibleTenant ? 'Lectura verificada' : 'Sin locales visibles',
+          detail: hasVisibleTenant
+            ? 'La sesión actual puede consultar locales.'
+            : 'La consulta se completó y no devolvió locales visibles para esta sesión.'
         });
       },
       error: (error) => {
-        console.error('Error en pruebas de permisos:', error);
         this.messageService.add({
           severity: 'error',
-          summary: 'Error en Test',
-          detail: `Error ejecutando pruebas: ${error.message}`
+          summary: 'No se pudo verificar la lectura',
+          detail: error.message
         });
       }
     });

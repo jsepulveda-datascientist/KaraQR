@@ -1,9 +1,7 @@
 import { Injectable } from '@angular/core';
-import { Observable, from } from 'rxjs';
+import { from } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { SupabaseService } from './supa.service';
-// Aquí podrías importar interfaces de usuario cuando las crees:
-// import { User, UserProfile } from '../interfaces';
 
 /**
  * Ejemplo de cómo usar SupabaseService en otros servicios
@@ -17,31 +15,17 @@ export class UserService {
   constructor(private supabaseService: SupabaseService) {}
 
   /**
-   * Ejemplo de uso directo del cliente para otra tabla
+   * Ejemplo de consulta tipada con una tabla del esquema KaraQR.
    */
-  getUsers(): Observable<any[]> {
+  getTenantNames() {
     return from(
       this.supabaseService.client
-        .from('users')
-        .select('*')
+        .from('tenants')
+        .select('id, display_name')
     ).pipe(
-      map(({ data, error }: any) => {
+      map(({ data, error }) => {
         if (error) throw error;
         return data || [];
-      })
-    );
-  }
-
-  /**
-   * Ejemplo de uso de RPC
-   */
-  callCustomFunction(params: any): Observable<any> {
-    return from(
-      this.supabaseService.rpc('custom_user_function', params)
-    ).pipe(
-      map(({ data, error }: any) => {
-        if (error) throw error;
-        return data;
       })
     );
   }

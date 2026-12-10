@@ -1,3 +1,6 @@
+> [!WARNING]
+> **OBSOLETO:** los contratos descritos no representan todos los tipos actuales.
+
 # Core Interfaces
 
 Esta carpeta contiene todas las interfaces TypeScript utilizadas en el proyecto KaraQR.

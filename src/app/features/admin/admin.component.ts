@@ -21,7 +21,8 @@ import { MessageService } from 'primeng/api';
 // Services y modelos
 import { QueueService } from '../../core/services/queue.service';
 import { TenantService } from '../../core/services/tenant.service';
-import { QueueEntry } from '../../core/interfaces/queue.interface';
+import type { QueueEntry } from '../../core/interfaces/queue.interface';
+import type { Tenant } from '../../core/models/tenant.model';
 import { environment } from '../../../environments/environment';
 
 @Component({
@@ -47,12 +48,16 @@ import { environment } from '../../../environments/environment';
 })
 export class AdminComponent implements OnInit, OnDestroy {
   private destroy$ = new Subject<void>();
+  private readonly tenantChanged$ = new Subject<void>();
   private pollingSubscription?: Subscription;
+  private stopQueueRealtime?: () => void;
+  private pinTimeout?: ReturnType<typeof setTimeout>;
+  private readonly handleResize = () => this.checkMobileView();
   
   // Estado
   entries: QueueEntry[] = [];
   tenantId: string = '';
-  tenantData?: any;
+  tenantData?: Tenant;
   now = new Date();
   isMobileView = false;
   
@@ -83,7 +88,7 @@ export class AdminComponent implements OnInit, OnDestroy {
     private messageService: MessageService
   ) {
     // Obtener tenantId
-    this.tenantId = this.route.snapshot.queryParamMap.get('tenant') || environment.defaultTenant || 'default';
+    this.tenantId = this.route.snapshot.queryParamMap.get('tenant')?.trim() || environment.defaultTenant || 'default';
   }
 
   ngOnInit(): void {
@@ -91,7 +96,7 @@ export class AdminComponent implements OnInit, OnDestroy {
     
     // Detectar cambios de viewport
     this.checkMobileView();
-    window.addEventListener('resize', () => this.checkMobileView());
+    window.addEventListener('resize', this.handleResize);
     
     // Verificar si ya tiene PIN guardado
     const savedPin = sessionStorage.getItem('adminPin');
@@ -99,6 +104,25 @@ export class AdminComponent implements OnInit, OnDestroy {
       this.adminPinDialog = false;
       this.initializeAdmin();
     }
+
+    this.route.queryParamMap.pipe(takeUntil(this.destroy$)).subscribe(params => {
+      const tenant = params.get('tenant')?.trim() || environment.defaultTenant || 'default';
+      if (tenant === this.tenantId) return;
+
+      this.stopTenantResources();
+      this.tenantId = tenant;
+      this.entries = [];
+      this.tenantData = undefined;
+      this.lastQueueOpenValue = true;
+      this.isQueueOpen = true;
+      this.isLoadingQueue = false;
+      this.isLoadingAction = false;
+      this.isSavingQueueOpen = false;
+      this.editYoutubeDialog = false;
+      this.selectedEntry = null;
+
+      if (!this.adminPinDialog) this.initializeAdmin();
+    });
 
     // Actualizar hora cada 30 segundos
     interval(30000).pipe(
@@ -109,18 +133,28 @@ export class AdminComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    window.removeEventListener('resize', this.handleResize);
+    clearTimeout(this.pinTimeout);
+    this.stopTenantResources();
+    this.tenantChanged$.complete();
     this.destroy$.next();
     this.destroy$.complete();
-    
-    if (this.pollingSubscription) {
-      this.pollingSubscription.unsubscribe();
-    }
+  }
+
+  private stopTenantResources(): void {
+    this.tenantChanged$.next();
+    this.pollingSubscription?.unsubscribe();
+    this.pollingSubscription = undefined;
+    this.stopQueueRealtime?.();
+    this.stopQueueRealtime = undefined;
   }
 
   /**
    * Validar PIN de administrador
    */
   validatePin(): void {
+    if (this.isValidatingPin || !this.adminPinDialog) return;
+
     if (this.adminPinInput?.length !== 4) {
       this.messageService.add({
         severity: 'warn',
@@ -133,7 +167,7 @@ export class AdminComponent implements OnInit, OnDestroy {
     this.isValidatingPin = true;
     
     // Simular validación (agregar delay para mejor UX)
-    setTimeout(() => {
+    this.pinTimeout = setTimeout(() => {
       if (this.adminPinInput === this.ADMIN_PIN) {
         sessionStorage.setItem('adminPin', this.adminPinInput);
         this.adminPinDialog = false;
@@ -180,7 +214,7 @@ export class AdminComponent implements OnInit, OnDestroy {
     this.startPolling();
     
     // Suscribirse a tiempo real
-    this.queueService.subscribeRealtime(this.tenantId, () => {
+    this.stopQueueRealtime = this.queueService.subscribeRealtime(this.tenantId, () => {
       console.log('Cambio en tiempo real detectado, recargando...');
       this.loadQueueData();
     });
@@ -197,7 +231,7 @@ export class AdminComponent implements OnInit, OnDestroy {
     this.isQueueOpen = nextValue;
     this.isSavingQueueOpen = true;
 
-    this.tenantService.updateTenant(this.tenantId, { queue_open: this.isQueueOpen }).subscribe({
+    this.tenantService.updateTenant(this.tenantId, { queue_open: this.isQueueOpen }).pipe(takeUntil(this.tenantChanged$)).subscribe({
       next: (tenant) => {
         this.tenantData = tenant;
         this.lastQueueOpenValue = this.isQueueOpen;
@@ -244,9 +278,11 @@ export class AdminComponent implements OnInit, OnDestroy {
    * Cargar datos de la cola
    */
   private loadQueueData(): void {
+    if (this.isLoadingQueue) return;
+
     console.log('Cargando datos para tenant:', this.tenantId);
     this.isLoadingQueue = true;
-    this.queueService.listForTenant(this.tenantId).subscribe({
+    this.queueService.listForTenant(this.tenantId).pipe(takeUntil(this.tenantChanged$)).subscribe({
       next: (entries) => {
         console.log('Entradas recibidas:', entries.length);
         this.entries = entries;
@@ -338,7 +374,7 @@ export class AdminComponent implements OnInit, OnDestroy {
     }
 
     this.isLoadingAction = true;
-    this.queueService.moveEntry(this.tenantId, entry.id, direction).subscribe({
+    this.queueService.moveEntry(this.tenantId, entry.id, direction).pipe(takeUntil(this.tenantChanged$)).subscribe({
       next: (moved) => {
         this.isLoadingAction = false;
 
@@ -388,7 +424,7 @@ export class AdminComponent implements OnInit, OnDestroy {
     }
 
     this.isLoadingAction = true;
-    this.queueService.callNext(this.tenantId).subscribe({
+    this.queueService.callNext(this.tenantId).pipe(takeUntil(this.tenantChanged$)).subscribe({
       next: () => {
         this.isLoadingAction = false;
         this.messageService.add({
@@ -424,7 +460,7 @@ export class AdminComponent implements OnInit, OnDestroy {
     }
 
     this.isLoadingAction = true;
-    this.queueService.togglePause(this.tenantId).subscribe({
+    this.queueService.togglePause(this.tenantId).pipe(takeUntil(this.tenantChanged$)).subscribe({
       next: () => {
         this.isLoadingAction = false;
         const action = current.status === 'performing' ? 'pausado' : 'reanudado';
@@ -470,7 +506,7 @@ export class AdminComponent implements OnInit, OnDestroy {
     if (!entry.id) return;
     
     this.isLoadingAction = true;
-    this.queueService.setStatus(entry.id, 'performing').subscribe({
+    this.queueService.setStatus(entry.id, 'performing').pipe(takeUntil(this.tenantChanged$)).subscribe({
       next: () => {
         this.isLoadingAction = false;
         this.messageService.add({
@@ -498,7 +534,7 @@ export class AdminComponent implements OnInit, OnDestroy {
     if (!entry.id) return;
     
     this.isLoadingAction = true;
-    this.queueService.startPerformance(this.tenantId).subscribe({
+    this.queueService.startPerformance(this.tenantId).pipe(takeUntil(this.tenantChanged$)).subscribe({
       next: () => {
         this.isLoadingAction = false;
         this.messageService.add({
@@ -526,7 +562,7 @@ export class AdminComponent implements OnInit, OnDestroy {
     if (!entry.id) return;
     
     this.isLoadingAction = true;
-    this.queueService.setStatus(entry.id, 'done').subscribe({
+    this.queueService.setStatus(entry.id, 'done').pipe(takeUntil(this.tenantChanged$)).subscribe({
       next: () => {
         this.isLoadingAction = false;
         this.messageService.add({
@@ -554,6 +590,8 @@ export class AdminComponent implements OnInit, OnDestroy {
     return this.entries && this.entries.length > 0 && this.entries.some(e => e.status === 'done');
   }
   clearCompletedEntries(): void {
+    if (this.isLoadingAction) return;
+
     const completedCount = this.entries.filter(e => e.status === 'done').length;
     
     if (completedCount === 0) {
@@ -566,20 +604,23 @@ export class AdminComponent implements OnInit, OnDestroy {
     }
 
     // Confirmar antes de eliminar
-    if (!confirm(`¿Estás seguro? Se eliminarán ${completedCount} elementos terminados.`)) {
+    const tenantName = this.tenantData?.display_name || this.tenantId;
+    if (!confirm(`¿Eliminar los turnos terminados de ${tenantName}? Actualmente hay ${completedCount}.`)) {
       return;
     }
 
     this.isLoadingAction = true;
 
     // Usar método del servicio para limpiar completadas
-    this.queueService.clearCompleted().subscribe({
-      next: () => {
+    this.queueService.clearCompleted(this.tenantId).pipe(takeUntil(this.tenantChanged$)).subscribe({
+      next: (removedCount) => {
         this.isLoadingAction = false;
         this.messageService.add({
-          severity: 'success',
-          summary: `${completedCount} eliminados`,
-          detail: `Se eliminaron ${completedCount} elementos terminados de la cola`,
+          severity: removedCount === 0 ? 'info' : 'success',
+          summary: 'Limpieza de cola',
+          detail: removedCount === null
+            ? `Limpieza completada en ${tenantName}.`
+            : `Turnos eliminados en ${tenantName}: ${removedCount}.`,
           life: 3000
         });
         this.loadQueueData(); // Recargar la cola
@@ -607,7 +648,7 @@ export class AdminComponent implements OnInit, OnDestroy {
     }
 
     this.isLoadingAction = true;
-    this.queueService.remove(entry.id).subscribe({
+    this.queueService.remove(entry.id).pipe(takeUntil(this.tenantChanged$)).subscribe({
       next: () => {
         this.isLoadingAction = false;
         this.messageService.add({
@@ -808,7 +849,7 @@ export class AdminComponent implements OnInit, OnDestroy {
 
     // Usar updateStatus del servicio o hacer llamada directa
     // Por ahora, vamos a usar una llamada al servicio que actualiza el campo
-    this.queueService.updateYoutubeUrl(this.selectedEntry.id, this.youtubeUrlInput).subscribe({
+    this.queueService.updateYoutubeUrl(this.selectedEntry.id, this.youtubeUrlInput).pipe(takeUntil(this.tenantChanged$)).subscribe({
       next: () => {
         this.isLoadingAction = false;
         this.messageService.add({
@@ -838,7 +879,7 @@ export class AdminComponent implements OnInit, OnDestroy {
     if (!entry.id || entry.status !== 'done') return;
 
     this.isLoadingAction = true;
-    this.queueService.setStatus(entry.id, 'waiting').subscribe({
+    this.queueService.setStatus(entry.id, 'waiting').pipe(takeUntil(this.tenantChanged$)).subscribe({
       next: () => {
         this.isLoadingAction = false;
         this.messageService.add({
@@ -865,9 +906,9 @@ export class AdminComponent implements OnInit, OnDestroy {
    */
   private loadTenantData(): void {
     this.tenantService.getTenant(this.tenantId)
-      .pipe(takeUntil(this.destroy$))
+      .pipe(takeUntil(this.tenantChanged$))
       .subscribe({
-        next: (tenant: any | null) => {
+        next: (tenant) => {
           this.tenantData = tenant || undefined;
 
           const persisted = tenant?.queue_open;

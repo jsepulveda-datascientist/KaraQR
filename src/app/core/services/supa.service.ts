@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import type { RealtimeChannel, RealtimeChannelOptions } from '@supabase/supabase-js';
 import { environment } from '../../../environments/environment';
 import { Database } from '../interfaces';
 
@@ -45,28 +46,21 @@ export class SupabaseService {
   /**
    * Acceso directo al cliente
    */
-  from(table: string) {
+  from<TableName extends keyof Database['public']['Tables']>(table: TableName) {
     return this.supabase.from(table);
-  }
-
-  /**
-   * Método para llamadas RPC
-   */
-  rpc<T = any>(functionName: string, params?: any): any {
-    return this.supabase.rpc(functionName, params);
   }
 
   /**
    * Crear canal para subscripciones en tiempo real
    */
-  channel(name: string, config?: any) {
+  channel(name: string, config?: RealtimeChannelOptions) {
     return this.supabase.channel(name, config);
   }
 
   /**
    * Remover canal
    */
-  removeChannel(channel: any) {
+  removeChannel(channel: RealtimeChannel) {
     return this.supabase.removeChannel(channel);
   }
 
@@ -86,7 +80,7 @@ export class SupabaseService {
 }
 
 // Exportar instancia para compatibilidad temporal (deprecated)
-export const supa = createClient(
+export const supa = createClient<Database>(
   environment.supabaseUrl, 
   environment.supabaseAnonKey,
   {

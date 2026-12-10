@@ -1,6 +1,6 @@
 import { Component, Input, OnInit, OnDestroy, OnChanges, SimpleChanges } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { Observable, Subject, interval } from 'rxjs';
+import { Observable, Subject, interval, timer } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
 import { trigger, transition, style, animate, keyframes, state } from '@angular/animations';
 
@@ -123,7 +123,7 @@ export class ReactionsDisplayComponent implements OnInit, OnDestroy, OnChanges {
   @Input() isVisible: boolean = true;
 
   private destroy$ = new Subject<void>();
-  private animationCleanup$ = new Subject<void>();
+  private readonly animationReset$ = new Subject<void>();
 
   // Observables del servicio
   stats$: Observable<ReactionStats>;
@@ -155,56 +155,33 @@ export class ReactionsDisplayComponent implements OnInit, OnDestroy, OnChanges {
   }
 
   async ngOnInit(): Promise<void> {
-    console.log(`📋 ReactionsDisplayComponent inicializado:`, {
-      tenantId: this.tenantId,
-      autoConnect: this.autoConnect,
-      isVisible: this.isVisible,
-      showStats: this.showStats,
-      showAnimations: this.showAnimations
-    });
-
-    // Conectar siempre si tenemos tenantId (mantenemos conexión estable)
-    if (this.tenantId) {
-      try {
-        console.log(`🚀 [${this.tenantId}] Conectando en ngOnInit (conexión estable)`);
-        await this.connectToReactions();
-      } catch (error) {
-        console.error('Error en auto-conexión:', error);
-      }
-    } else {
-      console.log(`⏸️ [${this.tenantId}] No conectando: falta tenantId`);
-    }
-
-    // Escuchar cambios en el feed para animaciones
-    if (this.showAnimations) {
-      this.setupFeedAnimations();
-    }
-
-    // Limpiar animaciones periódicamente
+    if (this.showAnimations) this.setupFeedAnimations();
     this.setupAnimationCleanup();
+    if (this.autoConnect && this.tenantId) await this.connectToReactions();
   }
 
-  async ngOnChanges(changes: SimpleChanges): Promise<void> {
-    // Solo registrar cambios para debugging, no reconectar
-    if (changes['autoConnect'] || changes['isVisible'] || changes['showStats']) {
-      console.log(`🔄 ReactionsDisplay [${this.tenantId}] - Props cambiaron:`, {
-        autoConnect: changes['autoConnect']?.currentValue ?? this.autoConnect,
-        isVisible: changes['isVisible']?.currentValue ?? this.isVisible,
-        showStats: changes['showStats']?.currentValue ?? this.showStats,
-        tenantId: this.tenantId
-      });
-      
-      // Ya no desconectamos/reconectamos, mantenemos la conexión estable
+  ngOnChanges(changes: SimpleChanges): void {
+    const tenant = changes['tenantId'];
+    const autoConnect = changes['autoConnect'];
+    if ((!tenant || tenant.firstChange) && (!autoConnect || autoConnect.firstChange)) return;
+
+    this.animationReset$.next();
+    this.flyingReactions = [];
+    this.flyingComments = [];
+
+    if (this.autoConnect && this.tenantId) {
+      void this.connectToReactions();
+    } else {
+      void this.disconnectFromReactions();
     }
   }
 
   ngOnDestroy(): void {
-    console.log(`ReactionsDisplay [${this.tenantId}] - Destruyendo componente`);
-    this.disconnectFromReactions();
     this.destroy$.next();
     this.destroy$.complete();
-    this.animationCleanup$.next();
-    this.animationCleanup$.complete();
+    this.animationReset$.next();
+    this.animationReset$.complete();
+    void this.disconnectFromReactions();
   }
 
   /**
@@ -327,12 +304,12 @@ export class ReactionsDisplayComponent implements OnInit, OnDestroy, OnChanges {
     console.log(`✨ Reacción voladora creada: ${flyingReaction.emoji} en x=${flyingReaction.x}%`);
 
     // Remover exactamente cuando termina la animación (4 segundos)
-    setTimeout(() => {
+    timer(4000).pipe(takeUntil(this.animationReset$)).subscribe(() => {
       this.flyingReactions = this.flyingReactions.filter(
         r => r.id !== flyingReaction.id
       );
       console.log(`🧹 Reacción voladora ${flyingReaction.emoji} removida después de 4s`);
-    }, 4000);
+    });
   }
 
   /**
@@ -349,11 +326,11 @@ export class ReactionsDisplayComponent implements OnInit, OnDestroy, OnChanges {
     this.flyingComments.push(flyingComment);
 
     // Remover exactamente cuando termina la animación (4 segundos)
-    setTimeout(() => {
+    timer(4000).pipe(takeUntil(this.animationReset$)).subscribe(() => {
       this.flyingComments = this.flyingComments.filter(
         c => c.id !== flyingComment.id
       );
-    }, 4000);
+    });
   }
 
   /**
@@ -361,7 +338,7 @@ export class ReactionsDisplayComponent implements OnInit, OnDestroy, OnChanges {
    */
   private setupAnimationCleanup(): void {
     interval(5000)
-      .pipe(takeUntil(this.animationCleanup$))
+      .pipe(takeUntil(this.destroy$))
       .subscribe(() => {
         // Limpiar animaciones viejas - aumentado para sesiones largas
         this.flyingReactions = this.flyingReactions.slice(-50);

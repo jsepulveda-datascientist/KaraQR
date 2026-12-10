@@ -1,3 +1,6 @@
+> [!WARNING]
+> **OBSOLETO:** changelog de la plantilla, no del producto KaraQR. Conservado sólo como referencia.
+
 # Changelog
 
 # 19.0.0

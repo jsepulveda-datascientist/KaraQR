@@ -44,13 +44,13 @@
           <div class="performer-info">
             <h2 class="performer-name">{{ currentSinger.name }}</h2>
             <div class="song-info">
-              <div class="song-details" *ngIf="parseTitle(currentSinger.title_raw || currentSinger.song) as song">
+              <div class="song-details" *ngIf="parseTitle(currentSinger.title_raw) as song">
                 <span class="artist" *ngIf="song.artist">{{ song.artist }}</span>
                 <span class="title">{{ song.title }}</span>
               </div>
               
               <!-- Indicador YouTube VISUAL -->
-              <div class="youtube-indicator-visual" *ngIf="currentSinger.youtube_url || extractYouTubeId(currentSinger.title_raw || currentSinger.song)">
+              <div class="youtube-indicator-visual" *ngIf="currentSinger.youtube_url || extractYouTubeId(currentSinger.title_raw)">
                 <i class="fab fa-youtube youtube-icon-large"></i>
                 <span class="youtube-text">Video en reproducción</span>
               </div>
@@ -68,7 +68,7 @@
               </div>
               <h2 class="performer-name">{{ calledSinger.name }}</h2>
               <div class="song-info">
-                <div class="song-details" *ngIf="parseTitle(calledSinger.title_raw || calledSinger.song) as song">
+                <div class="song-details" *ngIf="parseTitle(calledSinger.title_raw) as song">
                   <span class="artist" *ngIf="song.artist">{{ song.artist }}</span>
                   <span class="title">{{ song.title }}</span>
                 </div>
@@ -106,12 +106,12 @@
               <span class="position-number">{{ i + 1 }}</span>
               <div class="performer-details">
                 <span class="name">{{ entry.name }}</span>
-                <span class="song" *ngIf="parseTitle(entry.title_raw || entry.song) as song">
+                <span class="song" *ngIf="parseTitle(entry.title_raw) as song">
                   <ng-container *ngIf="song.artist">{{ song.artist }} - </ng-container>{{ song.title }}
                 </span>
               </div>
               <i class="fab fa-youtube youtube-indicator" 
-                 *ngIf="entry.youtube_url || extractYouTubeId(entry.title_raw || entry.song)"
+                 *ngIf="entry.youtube_url || extractYouTubeId(entry.title_raw)"
                  title="Tiene video de YouTube">
               </i>
             </div>
@@ -202,7 +202,7 @@
       <div class="presentation-current" *ngIf="current() as currentSinger">
         <div class="current-badge">Cantando Ahora</div>
         <h2 class="current-name">{{ currentSinger.name }}</h2>
-        <div class="current-song" *ngIf="parseTitle(currentSinger.title_raw || currentSinger.song) as song">
+        <div class="current-song" *ngIf="parseTitle(currentSinger.title_raw) as song">
           <div class="song-artist" *ngIf="song.artist">{{ song.artist }}</div>
           <div class="song-title">{{ song.title }}</div>
         </div>
@@ -217,12 +217,12 @@
             <span class="next-position">{{ i + 1 }}</span>
             <div class="next-info">
               <div class="next-name">{{ entry.name }}</div>
-              <div class="next-song" *ngIf="parseTitle(entry.title_raw || entry.song) as song">
+              <div class="next-song" *ngIf="parseTitle(entry.title_raw) as song">
                 <ng-container *ngIf="song.artist">{{ song.artist }} - </ng-container>{{ song.title }}
               </div>
             </div>
             <i class="fab fa-youtube next-youtube" 
-               *ngIf="entry.youtube_url || extractYouTubeId(entry.title_raw || entry.song)">
+               *ngIf="entry.youtube_url || extractYouTubeId(entry.title_raw)">
             </i>
           </div>
         </div>

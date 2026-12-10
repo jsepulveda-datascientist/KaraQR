@@ -1,3 +1,6 @@
+> [!WARNING]
+> **OBSOLETO:** describe una etapa anterior del servicio y un esquema incompleto.
+
 # QueueService - Karaoke Queue Management
 
 ## Descripción

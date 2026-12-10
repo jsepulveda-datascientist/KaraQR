@@ -1,3 +1,6 @@
+-- OBSOLETO: prototipo incompleto. No ejecutar como migración de producción.
+-- Conservado sólo para revisión histórica; ver docs/tecnica/datos-y-seguridad.md.
+
 -- =========
 -- KARAQR DB
 -- =========
