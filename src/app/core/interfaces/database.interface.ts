@@ -43,6 +43,10 @@ type Table<Row, Insert> = {
 export type Database = {
   public: {
     Tables: {
+      tenant_accounts: Table<
+        { tenant_id: string; user_id: string },
+        { tenant_id: string; user_id: string }
+      >
       queue: Table<
         QueueRow,
         Pick<QueueRow, 'tenant_id' | 'name' | 'title_raw'> &

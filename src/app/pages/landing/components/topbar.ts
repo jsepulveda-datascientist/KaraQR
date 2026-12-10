@@ -8,14 +8,16 @@ import {RippleModule} from "primeng/ripple";
     selector: 'topbar',
     standalone: true,
     imports: [RouterModule, StyleClassModule, ButtonModule, RippleModule],
-    template: `<div style="height: 68px; backdrop-filter: blur(17px)" class="flex justify-between items-center z-30 px-8 bg-black/40 top-0 w-full fixed">
-        <div>
-            <img [attr.draggable]="false" src="/layout/images/logo/logo.png" alt="logo" />
-        </div>
-
-        <a class="cursor-pointer block lg:hidden text-white" pStyleClass="@next" enterFromClass="hidden" leaveToClass="hidden" [hideOnOutsideClick]="true">
-            <i class="pi pi-bars text-4xl!"></i>
+    template: `<header class="fixed top-0 z-30 flex h-[68px] w-full items-center gap-3 bg-black/40 px-4 backdrop-blur-lg lg:gap-6 lg:px-8">
+        <a routerLink="/" class="mr-auto flex shrink-0 items-center gap-2 text-xl font-bold text-white">
+            <i class="pi pi-microphone text-primary-400" aria-hidden="true"></i>
+            <span>KaraQR</span>
         </a>
+
+        <button type="button" class="cursor-pointer p-2 text-white lg:hidden" aria-label="Menú de navegación" aria-controls="menu"
+            pStyleClass="@next" enterFromClass="hidden" leaveToClass="hidden" [hideOnOutsideClick]="true">
+            <i class="pi pi-bars text-xl" aria-hidden="true"></i>
+        </button>
 
         <div id="menu" class="items-center grow hidden lg:flex absolute lg:static w-full lg:px-0 z-30 shadow lg:shadow-none animate-fadein bg-surface-0 lg:bg-transparent!" style="top: 68px; right: 0%">
             <ul class="list-none p-4 lg:p-0 m-0 ml-auto flex lg:items-center select-none flex-col lg:flex-row cursor-pointer">
@@ -44,12 +46,14 @@ import {RippleModule} from "primeng/ripple";
                         <span>VIDEO</span>
                     </a>
                 </li>
-                <li>
-                    <button pButton pRipple class="bg-surface-900! border-surface-900! m-0 mt-4 md:mt-0 md:ml-8 rounded-md px-3 py-2§"><span pButtonLabel class="font-medium text-surface-0">Let's Try</span></button>
-                </li>
             </ul>
         </div>
-    </div>`
+
+        <a pButton pRipple routerLink="/cliente/login" size="small" class="shrink-0 whitespace-nowrap">
+            <i pButtonIcon class="pi pi-sign-in" aria-hidden="true"></i>
+            <span pButtonLabel>Iniciar sesión</span>
+        </a>
+    </header>`
 })
 export class Topbar {
     handleScroll(id: string) {

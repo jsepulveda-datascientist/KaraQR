@@ -1,10 +1,20 @@
 import { Routes } from '@angular/router';
 import { AppLayout } from '@/layout/components/app.layout';
+import { tenantSessionGuard } from '@/pages/tenant-portal/tenant-session.guard';
 
 export const appRoutes: Routes = [
     {
         path: '',
         loadComponent: () => import('@/pages/landing/landing').then((c) => c.Landing)
+    },
+    {
+        path: 'cliente/login',
+        loadComponent: () => import('@/pages/tenant-portal/tenant-login').then((c) => c.TenantLogin)
+    },
+    {
+        path: 'cliente',
+        canActivate: [tenantSessionGuard],
+        loadComponent: () => import('@/pages/tenant-portal/tenant-home').then((c) => c.TenantHome)
     },
     {
         path: 'home',
