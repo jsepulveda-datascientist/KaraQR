@@ -24,6 +24,8 @@ La pantalla carga los datos del tenant y la cola, genera la URL de ingreso, actu
 
 El control remoto usa el query param `tenant`; si falta, recurre al tenant configurado en el environment o a `default`. Ofrece operaciones sobre la cola y un interruptor de recepción de temas.
 
+En la columna **YouTube**, la lupa abre el diálogo de búsqueda para solicitudes sin enlace. El botón **Buscar**, junto a los datos de la canción, abre YouTube con el tema, el artista y la palabra «karaoke». El operador puede copiar el enlace del video y usar **Pegar** en el campo **URL de YouTube** antes de guardarlo.
+
 El PIN actual está definido en el cliente y se conserva en `sessionStorage`. Es un control de interfaz, no una barrera de seguridad del backend.
 
 ## Gestión de tenants

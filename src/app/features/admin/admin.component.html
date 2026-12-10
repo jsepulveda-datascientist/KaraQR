@@ -65,7 +65,7 @@
   
   <!-- Header -->
   <div class="admin-header p-4">
-    <div class="flex align-items-center justify-content-between w-full">
+    <div class="admin-header-main flex align-items-center justify-content-between w-full">
       <div class="flex align-items-center gap-3">
         <i class="pi pi-cog text-4xl text-primary"></i>
         <div>
@@ -226,33 +226,11 @@
     <div class="controls-column">
       <h2 class="text-xl font-bold mb-3">Controles Principales</h2>
 
-      <div class="queue-open-toggle-card">
-        <div class="queue-open-toggle-content">
-          <div>
-            <div class="font-semibold">Envío de temas</div>
-            <div class="text-sm text-color-secondary">Abre o cierra la fila para que los cantantes envíen nuevos temas</div>
-          </div>
-
-          <div class="queue-open-toggle-actions">
-            <p-tag
-              [value]="isQueueOpen ? 'Abierta' : 'Cerrada'"
-              [severity]="isQueueOpen ? 'success' : 'danger'">
-            </p-tag>
-
-            <p-toggleSwitch
-              [(ngModel)]="isQueueOpen"
-              size="large"
-              [disabled]="isSavingQueueOpen"
-              (onChange)="onQueueOpenToggle($event)">
-            </p-toggleSwitch>
-          </div>
-        </div>
-
-        <div class="controls-grid queue-controls-grid" [ngStyle]="getControlsGridStyle()">
+        <div class="controls-grid">
           <!-- Llamar siguiente -->
           <div class="control-item">
             <p-button 
-              label="Siguiente"
+              label="Llamar al siguiente"
               icon="pi pi-forward"
               severity="info"
               size="large"
@@ -267,7 +245,7 @@
           <!-- Marcar como hecho -->
           <div class="control-item">
             <p-button 
-              label="Finalizado"
+              label="Finalizar turno"
               icon="pi pi-check"
               severity="success"
               size="large"
@@ -278,36 +256,30 @@
               [loading]="isLoadingAction">
             </p-button>
           </div>
-
-          <!-- Recargar vista -->
-          <div class="control-item">
-            <p-button 
-              label="Recargar"
-              icon="pi pi-refresh"
-              severity="secondary"
-              size="large"
-              class="w-full control-btn"
-              [ngStyle]="getControlButtonStyle()"
-              (onClick)="reloadQueue()"
-              [loading]="isLoadingAction">
-            </p-button>
-          </div>
-
-          <!-- Limpiar terminados -->
-          <div class="control-item">
-            <p-button 
-              label="Limpiar Terminados"
-              icon="pi pi-trash"
-              severity="danger"
-              size="large"
-              class="w-full control-btn"
-              [ngStyle]="getControlButtonStyle()"
-              (onClick)="clearCompletedEntries()"
-              [disabled]="!hasCompletedEntries()"
-              [loading]="isLoadingAction">
-            </p-button>
-          </div>
         </div>
+      <div class="queue-reception">
+        <div>
+          <div class="font-semibold">Recepción de canciones</div>
+          <p class="queue-reception-note">Controla el ingreso de nuevas solicitudes.</p>
+        </div>
+        <button
+          *ngIf="tenantData as tenant; else queueStateUnavailable"
+          type="button"
+          class="queue-reception-toggle"
+          role="switch"
+          [attr.aria-checked]="tenant.queue_open"
+          aria-label="Recepción de nuevas canciones"
+          [disabled]="isSavingQueueOpen"
+          (click)="toggleQueueReception()">
+          <span class="queue-reception-track" aria-hidden="true">
+            <span class="queue-reception-thumb"></span>
+          </span>
+          {{ tenant.queue_open ? 'Fila abierta' : 'Fila cerrada' }}
+          <i *ngIf="isSavingQueueOpen" class="pi pi-spin pi-spinner" aria-hidden="true"></i>
+        </button>
+        <ng-template #queueStateUnavailable>
+          <span class="queue-reception-note">Estado sin confirmar</span>
+        </ng-template>
       </div>
     </div>
   </div>
@@ -316,7 +288,17 @@
 
   <!-- Tabla de cola -->
   <div class="queue-table p-4">
-    <h2 class="text-xl font-bold mb-3">Cola de Espera</h2>
+    <div class="queue-table-heading">
+      <h2 class="text-xl font-bold m-0">Cola de espera</h2>
+      <div class="queue-table-actions">
+        <p-button label="Recargar" icon="pi pi-refresh" severity="secondary" [text]="true"
+          [disabled]="isLoadingQueue" (onClick)="reloadQueue()">
+        </p-button>
+        <p-button label="Limpiar terminados" icon="pi pi-trash" severity="danger" [text]="true"
+          [disabled]="!hasCompletedEntries() || isLoadingAction" (onClick)="clearCompletedEntries()">
+        </p-button>
+      </div>
+    </div>
     
     <p-table 
       [value]="entries" 
@@ -331,8 +313,8 @@
           <th style="width: 3rem">#</th>
           <th>Nombre</th>
           <th>Canción</th>
+          <th style="width: 8rem">YouTube</th>
           <th style="width: 8rem">Estado</th>
-          <th style="width: 3rem">YouTube</th>
           <th style="width: 16rem">Acciones</th>
         </tr>
       </ng-template>
@@ -343,20 +325,48 @@
           <td class="font-bold">{{ entry.name }}</td>
           <td>{{ entry.title_raw }}</td>
           <td>
-            <p-tag 
-              [value]="getStatusText(entry.status)" 
-              [severity]="getStatusSeverity(entry.status)">
-            </p-tag>
+            <div class="flex align-items-center gap-2">
+              <a
+                *ngIf="entry.youtube_url; else findYoutubeVideo"
+                pButton
+                size="small"
+                severity="secondary"
+                [outlined]="true"
+                [href]="entry.youtube_url"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Abrir video de YouTube"
+                pTooltip="Abrir video de YouTube">
+                <i pButtonIcon class="pi pi-youtube" aria-hidden="true"></i>
+              </a>
+              <ng-template #findYoutubeVideo>
+                <p-button
+                  icon="pi pi-search"
+                  size="small"
+                  severity="secondary"
+                  [outlined]="true"
+                  [ariaLabel]="'Buscar video de karaoke para ' + entry.title_raw"
+                  pTooltip="Buscar video de karaoke"
+                  (onClick)="openEditYoutubeDialog(entry, true)"
+                  [disabled]="isLoadingAction">
+                </p-button>
+              </ng-template>
+              <p-button
+                icon="pi pi-pencil"
+                size="small"
+                severity="secondary"
+                [outlined]="true"
+                [disabled]="isLoadingAction"
+                [ariaLabel]="'Editar URL de YouTube para ' + entry.title_raw"
+                (onClick)="openEditYoutubeDialog(entry)"
+                pTooltip="Editar URL de YouTube">
+              </p-button>
+            </div>
           </td>
           <td>
-            <a 
-              *ngIf="entry.youtube_url"
-              [href]="entry.youtube_url" 
-              target="_blank"
-              class="text-red-500">
-              <i class="pi pi-youtube"></i>
-            </a>
-            <span *ngIf="!entry.youtube_url" class="text-color-secondary">-</span>
+            <span class="queue-status-text" [attr.data-status]="entry.status">
+              {{ getStatusText(entry.status) }}
+            </span>
           </td>
           <td>
             <div class="flex gap-1">
@@ -405,15 +415,6 @@
               </p-button>
 
               <p-button 
-                icon="pi pi-pencil"
-                size="small"
-                severity="secondary"
-                [outlined]="true"
-                (onClick)="openEditYoutubeDialog(entry)"
-                pTooltip="Editar URL de YouTube">
-              </p-button>
-
-              <p-button 
                 icon="pi pi-trash"
                 size="small"
                 severity="danger"
@@ -459,43 +460,72 @@
 </div>
 
 <!-- Dialog para editar URL de YouTube -->
-<p-dialog 
-  header="Editar URL de YouTube"
+<p-dialog
+  #youtubeDialog
   [(visible)]="editYoutubeDialog"
   [modal]="true"
-  [closable]="true"
+  [closable]="!isLoadingAction"
+  [closeOnEscape]="!isLoadingAction"
+  (onHide)="closeEditYoutubeDialog()"
   [draggable]="false"
   [resizable]="false"
-  styleClass="p-fluid"
-  [style]="{width: '500px'}">
-  
+  styleClass="p-fluid youtube-dialog"
+  [style]="{width: 'min(42rem, 94vw)'}">
+  <ng-template #header>
+    <span class="p-dialog-title youtube-dialog-title" [id]="youtubeDialog.ariaLabelledBy">
+      <i class="pi pi-youtube youtube-dialog-accent" aria-hidden="true"></i>
+      {{ searchYoutube ? 'Buscar karaoke en YouTube' : 'Video de YouTube' }}
+    </span>
+  </ng-template>
+
   <div class="p-4" *ngIf="selectedEntry">
-    <div class="flex align-items-center gap-3 mb-4">
-      <i class="pi pi-pencil text-3xl text-primary"></i>
+    <div class="youtube-dialog-song mb-4">
       <div>
         <h3 class="m-0 text-xl font-bold">{{ selectedEntry.name }}</h3>
-        <p class="m-0 text-sm text-color-secondary">{{ selectedEntry.title_raw }}</p>
+        <p class="m-0 text-sm youtube-dialog-muted">{{ selectedEntry.title_raw }}</p>
       </div>
+      <p-button
+        *ngIf="searchYoutube"
+        label="Buscar"
+        icon="pi pi-search"
+        ariaLabel="Buscar karaoke en YouTube"
+        (onClick)="searchKaraokeOnYoutube(selectedEntry.title_raw)">
+      </p-button>
     </div>
-    
+
     <div class="field">
       <label for="youtube-url" class="block mb-2 font-semibold">URL de YouTube</label>
-      <input 
-        pInputText 
-        id="youtube-url"
-        [(ngModel)]="youtubeUrlInput"
-        placeholder="https://www.youtube.com/watch?v=..."
-        class="w-full"
-        type="text">
-      <small class="block mt-2 text-color-secondary">
-        Ingresa la URL completa de YouTube o déjala vacía
+      <div class="youtube-url-controls">
+        <input
+          #youtubeUrlField
+          pInputText
+          id="youtube-url"
+          [(ngModel)]="youtubeUrlInput"
+          (ngModelChange)="youtubePasteMessage = ''"
+          placeholder="https://www.youtube.com/watch?v=..."
+          class="w-full"
+          type="text">
+        <p-button
+          label="Pegar"
+          icon="pi pi-clipboard"
+          ariaLabel="Pegar enlace desde el portapapeles"
+          [outlined]="true"
+          [disabled]="isLoadingAction"
+          (onClick)="pasteYoutubeUrl(youtubeUrlField)">
+        </p-button>
+      </div>
+      <div role="status">
+        <small *ngIf="youtubePasteMessage" class="block mt-2 youtube-dialog-muted">{{ youtubePasteMessage }}</small>
+      </div>
+      <small class="block mt-2 youtube-dialog-muted">
+        {{ searchYoutube ? 'Copia el enlace del video de YouTube y pégalo aquí.' : 'Ingresa la URL completa de YouTube o déjala vacía.' }}
       </small>
       
       <!-- Mostrar URL actual si existe -->
       <div class="mt-3" *ngIf="selectedEntry.youtube_url">
         <p class="text-sm mb-2">
           <strong>URL actual:</strong>
-          <a [href]="selectedEntry.youtube_url" target="_blank" class="text-primary break-words">
+          <a [href]="selectedEntry.youtube_url" target="_blank" rel="noopener noreferrer" class="break-words">
             {{ selectedEntry.youtube_url }}
           </a>
         </p>
@@ -508,7 +538,7 @@
         icon="pi pi-check"
         severity="success"
         (onClick)="saveYoutubeUrl()"
-        [disabled]="!isValidYoutubeUrl(youtubeUrlInput)"
+        [disabled]="!isValidYoutubeUrl(youtubeUrlInput.trim()) || (searchYoutube && !youtubeUrlInput.trim())"
         [loading]="isLoadingAction"
         class="w-full">
       </p-button>
@@ -518,6 +548,7 @@
         icon="pi pi-times"
         severity="secondary"
         [outlined]="true"
+        [disabled]="isLoadingAction"
         (onClick)="closeEditYoutubeDialog()"
         class="w-full">
       </p-button>

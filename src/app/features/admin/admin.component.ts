@@ -15,7 +15,6 @@ import { InputOtpModule } from 'primeng/inputotp';
 import { ToastModule } from 'primeng/toast';
 import { DividerModule } from 'primeng/divider';
 import { TooltipModule } from 'primeng/tooltip';
-import { ToggleSwitchModule } from 'primeng/toggleswitch';
 import { MessageService } from 'primeng/api';
 
 // Services y modelos
@@ -40,7 +39,6 @@ import { environment } from '../../../environments/environment';
     ToastModule,
     DividerModule,
     TooltipModule,
-    ToggleSwitchModule
   ],
   providers: [MessageService],
   templateUrl: './admin.component.html',
@@ -72,14 +70,14 @@ export class AdminComponent implements OnInit, OnDestroy {
   isLoadingAction = false;
 
   // Estado: recepción de temas (fila abierta/cerrada)
-  isQueueOpen = true;
-  private lastQueueOpenValue = true;
   isSavingQueueOpen = false;
 
   // Dialog para editar YouTube URL
   editYoutubeDialog = false;
+  searchYoutube = false;
   selectedEntry: QueueEntry | null = null;
   youtubeUrlInput = '';
+  youtubePasteMessage = '';
 
   constructor(
     private route: ActivatedRoute,
@@ -113,13 +111,10 @@ export class AdminComponent implements OnInit, OnDestroy {
       this.tenantId = tenant;
       this.entries = [];
       this.tenantData = undefined;
-      this.lastQueueOpenValue = true;
-      this.isQueueOpen = true;
       this.isLoadingQueue = false;
       this.isLoadingAction = false;
       this.isSavingQueueOpen = false;
-      this.editYoutubeDialog = false;
-      this.selectedEntry = null;
+      this.closeEditYoutubeDialog();
 
       if (!this.adminPinDialog) this.initializeAdmin();
     });
@@ -220,47 +215,38 @@ export class AdminComponent implements OnInit, OnDestroy {
     });
   }
 
-  onQueueOpenToggle(event?: any): void {
-    const nextValue = typeof event?.checked === 'boolean' ? event.checked : this.isQueueOpen;
+  toggleQueueReception(): void {
+    if (!this.tenantData || this.isSavingQueueOpen) return;
 
-    if (nextValue === this.lastQueueOpenValue) {
-      this.isQueueOpen = nextValue;
-      return;
-    }
-
-    this.isQueueOpen = nextValue;
+    const queueOpen = !this.tenantData.queue_open;
     this.isSavingQueueOpen = true;
 
-    this.tenantService.updateTenant(this.tenantId, { queue_open: this.isQueueOpen }).pipe(takeUntil(this.tenantChanged$)).subscribe({
-      next: (tenant) => {
-        this.tenantData = tenant;
-        this.lastQueueOpenValue = this.isQueueOpen;
-        this.isSavingQueueOpen = false;
-
-        this.messageService.add({
-          severity: this.isQueueOpen ? 'success' : 'warn',
-          summary: this.isQueueOpen ? 'Fila abierta' : 'Fila cerrada',
-          detail: this.isQueueOpen
-            ? 'Se habilitó el envío de temas a la fila'
-            : 'Se deshabilitó el envío de temas a la fila',
-          life: 2500
-        });
-      },
-      error: (error) => {
-        console.error('Error al actualizar queue_open:', error);
-        this.isSavingQueueOpen = false;
-
-        // Revertir estado local si falla la persistencia
-        this.isQueueOpen = this.lastQueueOpenValue;
-
-        this.messageService.add({
-          severity: 'error',
-          summary: 'Error',
-          detail: 'No se pudo actualizar el estado de la fila',
-          life: 3000
-        });
-      }
-    });
+    this.tenantService.updateTenant(this.tenantId, { queue_open: queueOpen })
+      .pipe(takeUntil(this.tenantChanged$))
+      .subscribe({
+        next: (tenant) => {
+          this.tenantData = tenant;
+          this.isSavingQueueOpen = false;
+          this.messageService.add({
+            severity: tenant.queue_open ? 'success' : 'warn',
+            summary: tenant.queue_open ? 'Fila abierta' : 'Fila cerrada',
+            detail: tenant.queue_open
+              ? 'Los cantantes ya pueden enviar canciones.'
+              : 'Se detuvieron las nuevas solicitudes. Los turnos anotados siguen disponibles.',
+            life: 3000
+          });
+        },
+        error: (error) => {
+          console.error('Error al actualizar queue_open:', error);
+          this.isSavingQueueOpen = false;
+          this.messageService.add({
+            severity: 'error',
+            summary: 'No se pudo actualizar la fila',
+            detail: 'Intenta de nuevo.',
+            life: 3000
+          });
+        }
+      });
   }
 
   /**
@@ -685,49 +671,6 @@ export class AdminComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * Obtener estilos dinámicos para grid de controles según viewport
-   */
-  getControlsGridStyle(): any {
-    if (this.isMobileView) {
-      return {
-        'display': 'grid',
-        'grid-template-columns': 'repeat(2, 1fr)',
-        'gap': '0.5rem',
-        'width': '100%',
-        'margin': '0',
-        'padding': '0'
-      };
-    } else if (window.innerWidth < 992) {
-      return {
-        'display': 'grid',
-        'grid-template-columns': 'repeat(2, 1fr)',
-        'gap': '1rem',
-        'width': '100%',
-        'margin': '0',
-        'padding': '0'
-      };
-    } else if (window.innerWidth < 1440) {
-      return {
-        'display': 'grid',
-        'grid-template-columns': 'repeat(4, minmax(0, 1fr))',
-        'gap': '1rem',
-        'width': '100%',
-        'margin': '0',
-        'padding': '0'
-      };
-    } else {
-      return {
-        'display': 'grid',
-        'grid-template-columns': 'repeat(4, 1fr)',
-        'gap': '1.5rem',
-        'width': '100%',
-        'margin': '0',
-        'padding': '0'
-      };
-    }
-  }
-
-  /**
    * Obtener estilos dinámicos para botones según viewport
    */
   getControlButtonStyle(): any {
@@ -795,9 +738,12 @@ export class AdminComponent implements OnInit, OnDestroy {
   /**
    * Abrir diálogo para editar URL de YouTube
    */
-  openEditYoutubeDialog(entry: QueueEntry): void {
+  openEditYoutubeDialog(entry: QueueEntry, search = false): void {
+    if (this.isLoadingAction) return;
     this.selectedEntry = entry;
     this.youtubeUrlInput = entry.youtube_url || '';
+    this.youtubePasteMessage = '';
+    this.searchYoutube = search;
     this.editYoutubeDialog = true;
   }
 
@@ -806,8 +752,44 @@ export class AdminComponent implements OnInit, OnDestroy {
    */
   closeEditYoutubeDialog(): void {
     this.editYoutubeDialog = false;
+    this.searchYoutube = false;
     this.selectedEntry = null;
     this.youtubeUrlInput = '';
+    this.youtubePasteMessage = '';
+  }
+
+  searchKaraokeOnYoutube(songTitle: string): void {
+    const title = songTitle.trim();
+    const query = /\bkaraoke\b/i.test(title) ? title : `${title} karaoke`.trim();
+    const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`;
+    window.open(url, '_blank', 'noopener,noreferrer');
+  }
+
+  async pasteYoutubeUrl(input: HTMLInputElement): Promise<void> {
+    const entry = this.selectedEntry;
+    const previousUrl = this.youtubeUrlInput;
+    this.youtubePasteMessage = '';
+
+    const canApplyPaste = () => this.editYoutubeDialog && this.selectedEntry === entry
+      && input.isConnected && this.youtubeUrlInput === previousUrl && !this.isLoadingAction;
+
+    try {
+      const url = (await navigator.clipboard.readText()).trim();
+      if (!canApplyPaste()) return;
+
+      if (!url || !this.isValidYoutubeUrl(url)) {
+        this.youtubePasteMessage = 'Copia un enlace de YouTube y vuelve a pulsar Pegar.';
+        return;
+      }
+
+      this.youtubeUrlInput = url;
+      this.youtubePasteMessage = 'Enlace pegado.';
+    } catch {
+      if (!canApplyPaste()) return;
+
+      this.youtubePasteMessage = 'El navegador no permitió leer el portapapeles. Pega el enlace directamente en el campo.';
+      input.focus();
+    }
   }
 
   /**
@@ -817,7 +799,8 @@ export class AdminComponent implements OnInit, OnDestroy {
     if (!url) return true; // Permitir vacío
     try {
       const urlObj = new URL(url);
-      return urlObj.hostname.includes('youtube.com') || urlObj.hostname.includes('youtu.be');
+      return (urlObj.protocol === 'https:' || urlObj.protocol === 'http:')
+        && (urlObj.hostname === 'youtu.be' || urlObj.hostname === 'youtube.com' || urlObj.hostname.endsWith('.youtube.com'));
     } catch {
       return false;
     }
@@ -827,7 +810,8 @@ export class AdminComponent implements OnInit, OnDestroy {
    * Guardar URL de YouTube editada
    */
   saveYoutubeUrl(): void {
-    if (!this.selectedEntry || !this.selectedEntry.id) return;
+    if (!this.selectedEntry || this.isLoadingAction) return;
+    const entry = this.selectedEntry;
 
     // Validar URL
     if (!this.isValidYoutubeUrl(this.youtubeUrlInput)) {
@@ -841,21 +825,13 @@ export class AdminComponent implements OnInit, OnDestroy {
 
     this.isLoadingAction = true;
 
-    // Actualizar entrada en la BD
-    const updateData = {
-      ...this.selectedEntry,
-      youtube_url: this.youtubeUrlInput
-    };
-
-    // Usar updateStatus del servicio o hacer llamada directa
-    // Por ahora, vamos a usar una llamada al servicio que actualiza el campo
-    this.queueService.updateYoutubeUrl(this.selectedEntry.id, this.youtubeUrlInput).pipe(takeUntil(this.tenantChanged$)).subscribe({
+    this.queueService.updateYoutubeUrl(entry.id, this.youtubeUrlInput.trim()).pipe(takeUntil(this.tenantChanged$)).subscribe({
       next: () => {
         this.isLoadingAction = false;
         this.messageService.add({
           severity: 'success',
           summary: 'URL actualizada',
-          detail: `URL de YouTube actualizada para ${this.selectedEntry?.name}`
+          detail: `URL de YouTube actualizada para ${entry.name}`
         });
         this.closeEditYoutubeDialog();
         this.loadQueueData(); // Recargar la cola
@@ -910,10 +886,6 @@ export class AdminComponent implements OnInit, OnDestroy {
       .subscribe({
         next: (tenant) => {
           this.tenantData = tenant || undefined;
-
-          const persisted = tenant?.queue_open;
-          this.isQueueOpen = typeof persisted === 'boolean' ? persisted : true;
-          this.lastQueueOpenValue = this.isQueueOpen;
         },
         error: (error: any) => {
           console.error('Error loading tenant data:', error);

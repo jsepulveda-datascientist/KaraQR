@@ -35,16 +35,12 @@
     -webkit-text-fill-color: transparent;
   }
 
-  .pi {
+  .admin-header-main .pi {
     font-size: 2.5rem;
     color: var(--brand-primary);
   }
 
-  .p-tag {
-    background: linear-gradient(45deg, var(--brand-primary), var(--brand-accent));
-    color: white;
-    border: none;
-  }
+
 }
 
 .header-right {
@@ -147,60 +143,122 @@
   }
 }
 
+.queue-status-text {
+  color: #f1f5f9;
+  font-weight: 600;
+
+  &[data-status='waiting'] {
+    color: #fcd98b;
+  }
+
+  &[data-status='called'] {
+    color: #93d5ff;
+  }
+
+  &[data-status='performing'] {
+    color: #86efac;
+  }
+
+  &[data-status='done'] {
+    color: #d8b4fe;
+  }
+}
+
 .controls-grid {
   display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
   width: 100%;
-  gap: 1.5rem;
+  gap: 0.75rem;
 }
 
 .control-item {
   min-width: 0;
 }
 
-.queue-open-toggle-card {
-  background: linear-gradient(135deg, rgba(17, 24, 39, 0.8), rgba(31, 41, 55, 0.6));
-  border: 2px solid rgba(99, 102, 241, 0.25);
-  border-radius: 1.25rem;
-  padding: 1rem 1.25rem;
-  margin-bottom: 1.25rem;
-}
-
-.queue-open-toggle-content {
+.queue-reception {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
+  gap: 0.75rem;
+  padding-block-start: 0.75rem;
+  border-top: 1px solid rgba(99, 102, 241, 0.3);
 }
 
-.queue-open-toggle-actions {
+.queue-reception-note {
+  margin: 0.25rem 0 0;
+  color: #cbd5e1;
+  font-size: 0.875rem;
+}
+
+.queue-reception-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding: 0.5rem 0;
+  border: 0;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: #f1f5f9;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+
+  &[aria-checked='true'] .queue-reception-track {
+    background: #047857;
+  }
+
+  &[aria-checked='true'] .queue-reception-thumb {
+    transform: translateX(20px);
+  }
+
+  &:focus-visible {
+    outline: 2px solid #a5b4fc;
+    outline-offset: 3px;
+  }
+
+  &:disabled {
+    cursor: wait;
+  }
+}
+
+.queue-reception-track {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  flex: none;
+  width: 44px;
+  height: 24px;
+  padding: 3px;
+  border-radius: 999px;
+  background: #64748b;
 }
 
-.queue-controls-grid {
-  margin-top: 1.5rem;
-  padding-top: 1.5rem;
-  border-top: 1px solid rgba(99, 102, 241, 0.2);
+.queue-reception-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: white;
 }
 
-@media (max-width: 900px) {
-  .queue-open-toggle-content {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .queue-open-toggle-actions {
-    width: 100%;
-    justify-content: space-between;
-  }
-
-  .queue-controls-grid {
-    margin-top: 1.125rem;
-    padding-top: 1.125rem;
+@media (prefers-reduced-motion: no-preference) {
+  .queue-reception-thumb {
+    transition: transform 150ms ease;
   }
 }
 
+.queue-table-heading,
+.queue-table-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.queue-table-heading {
+  justify-content: space-between;
+  margin-bottom: 0.75rem;
+}
 
 .control-btn {
   width: 100% !important;
@@ -533,6 +591,57 @@
     }
   }
 
+  .p-dialog.youtube-dialog {
+    --youtube-dialog-muted: #cbd5e1;
+    --youtube-dialog-accent: #a5d8ff;
+
+    background: linear-gradient(135deg, #111827, #1f2937) !important;
+
+    .p-dialog-content {
+      color: #f1f5f9;
+    }
+
+    .youtube-dialog-title {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .youtube-dialog-song {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 0.75rem;
+      overflow-wrap: anywhere;
+    }
+
+    .youtube-url-controls {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .youtube-dialog-muted,
+    .p-inputtext::placeholder {
+      color: var(--youtube-dialog-muted);
+      opacity: 1;
+    }
+
+    .youtube-dialog-accent,
+    a {
+      color: var(--youtube-dialog-accent);
+    }
+
+    a {
+      text-decoration: underline;
+
+      &:hover {
+        color: #e0f2fe;
+      }
+    }
+  }
+
   .p-inputtext {
     background: rgba(31, 41, 55, 0.6) !important;
     border: 2px solid rgba(99, 102, 241, 0.3) !important;
@@ -583,7 +692,7 @@
     font-size: 1.5rem;
   }
 
-  .admin-header .pi {
+  .admin-header-main .pi {
     font-size: 1.875rem;
   }
 
